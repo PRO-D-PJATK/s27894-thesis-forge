@@ -1,0 +1,8 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<project name="Demo Project">
+    <software>
+        <resource name="Backend" type="DotnetBuild">
+            <variables solution="C:\example\path\to\demo.sln"/>
+        </resource>
+    </software>
+</project>
