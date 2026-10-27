@@ -3,8 +3,8 @@ using JetBrains.Annotations;
 
 namespace Hephaestus.Demo;
 
-public sealed record Project(string Name, IReadOnlyList<Resource> Software);
-[UsedImplicitly]
+public sealed record Project(string Name, IReadOnlyList<ResourceSpec> Software);
+
 public sealed record Resource(string Name, string Type, IReadOnlyDictionary<string, string> Variables);
 
 public static class ProjectLoader
@@ -21,13 +21,17 @@ public static class ProjectLoader
         var resources = root.Element("software")?
             .Elements("resource")
             .Select(ParseResource)
+            .Select(ResourceBinder.Bind)
             .ToList() ?? [];
+
         return new Project(Required(root, "name"), resources);
     }
+
     private static Resource ParseResource(XElement element)
-        => new Resource(Required(element, "name"), Required(element, "type"), 
+        => new(Required(element, "name"), Required(element, "type"),
             element.Element("variables")?.Attributes()
-            .ToDictionary(a => a.Name.LocalName, a => a.Value) ?? []);
+                .ToDictionary(a => a.Name.LocalName, a => a.Value) ?? []);
+
     private static string Required(XElement element, string attribute)
         => (string?)element.Attribute(attribute) ??
            throw new InvalidDataException($"<{element.Name}> is missing '{attribute}' attribute.");

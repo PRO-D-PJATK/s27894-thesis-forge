@@ -1,17 +1,16 @@
 ﻿using Hephaestus.Demo;
+using Hephaestus.Demo.ResourceSpecs;
 
-const string path = @"C:\Users\Jakub\studia\praca\Hephaestus\Hephaestus.Demo\jobs\job.xml";
+const string path = "jobs/example.stategraph";
 var project = ProjectLoader.Load(path);
-var specs = project.Software.Select(ResourceBinder.Bind)
-    .ToList();
 
-foreach (var spec in specs)
+foreach (var spec in project.Software)
 {
     switch (spec)
     {
         case DotnetBuildSpec b:
             Console.WriteLine($"Starting Task [{b}]");
-            await b.ExecuteAsync();
+            await b.CreateAsync();
             break;
     }
 }
