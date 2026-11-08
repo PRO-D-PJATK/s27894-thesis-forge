@@ -1,0 +1,9 @@
+﻿using Microsoft.Extensions.Logging;
+
+namespace Hephaestus.Demo.Execution;
+
+public class StateGraphExecutionContext
+{
+    public bool UseStdOut { get; set; }
+    public ILogger Logger { get; init; }
+}

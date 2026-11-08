@@ -1,16 +1,28 @@
 ﻿using Hephaestus.Demo;
-using Hephaestus.Demo.ResourceSpecs;
+using Hephaestus.Demo.Execution;
+using Hephaestus.Demo.Logging;
+using Microsoft.Extensions.Logging;
+
+if (args is ["--schema", var outPath])
+{
+    SchemaGenerator.Generate().Save(outPath);
+    return;
+}
 
 const string path = "jobs/example.stategraph";
-var project = ProjectLoader.Load(path);
+var logPath = Path.Join(Directory.GetCurrentDirectory(), "logs", "app.jsonl");
+Console.WriteLine(logPath);
 
-foreach (var spec in project.Software)
-{
-    switch (spec)
+using var factory = LoggerFactory
+    .Create(builder => builder
+        .AddStructured(log => log
+            .AddConsole()
+            .AddJsonFile(logPath)));
+
+await new StateGraphExecutorBuilder(path)
+    .WithContext(new StateGraphExecutionContext
     {
-        case DotnetBuildSpec b:
-            Console.WriteLine($"Starting Task [{b}]");
-            await b.CreateAsync();
-            break;
-    }
-}
+        UseStdOut = true,
+        Logger = factory.CreateLogger<StateGraphExecutionContext>()
+    })
+    .ExecuteAsync();

@@ -1,0 +1,55 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="stategraph">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="units" minOccurs="0">
+          <xs:complexType>
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+              <xs:element name="DotnetBuild" type="DotnetBuildUnit" />
+              <xs:element name="GitClone" type="GitCloneUnit" />
+              <xs:element name="Print" type="PrintUnit" />
+            </xs:choice>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="name" type="xs:string" use="required" />
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="DotnetBuildUnit">
+    <xs:sequence>
+      <xs:element name="variables" minOccurs="1">
+        <xs:complexType>
+          <xs:attribute name="solution" type="xs:string" use="required" />
+          <xs:attribute name="configuration" type="xs:string" use="optional">
+            <xs:annotation>
+              <xs:documentation>Default: Release</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required" />
+  </xs:complexType>
+  <xs:complexType name="GitCloneUnit">
+    <xs:sequence>
+      <xs:element name="variables" minOccurs="1">
+        <xs:complexType>
+          <xs:attribute name="repoUrl" type="xs:string" use="required" />
+          <xs:attribute name="localPath" type="xs:string" use="required" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required" />
+  </xs:complexType>
+  <xs:complexType name="PrintUnit">
+    <xs:sequence>
+      <xs:element name="variables" minOccurs="1">
+        <xs:complexType>
+          <xs:attribute name="message" type="xs:string" use="required" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required" />
+  </xs:complexType>
+</xs:schema>

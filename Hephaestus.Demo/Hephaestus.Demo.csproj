@@ -8,11 +8,19 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <PackageReference Include="CliWrap" Version="3.10.5" />
       <PackageReference Include="JetBrains.Annotations" Version="2026.2.0" />
+      <PackageReference Include="LibGit2Sharp" Version="0.32.0" />
+      <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.14" />
+      <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.14" />
     </ItemGroup>
     
     <ItemGroup>
         <None Update="jobs\example.stategraph" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
+
+    <Target Name="GenerateXsd" AfterTargets="Build">
+        <Exec Command="dotnet &quot;$(TargetPath)&quot; --schema &quot;$(ProjectDir)stategraph.xsd&quot;" />
+    </Target>
 
 </Project>
