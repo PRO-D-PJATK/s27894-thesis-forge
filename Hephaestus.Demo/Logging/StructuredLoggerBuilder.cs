@@ -1,10 +1,11 @@
 ﻿using Hephaestus.Demo.Logging.Targets;
+using Hephaestus.Demo.Logging.Targets.Clickhouse;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Hephaestus.Demo.Logging;
 
-public sealed class StructuredLoggerBuilder
+public class StructuredLoggerBuilder
 {
     private readonly List<(ILogTarget, TargetOptions)> _targets = [];
     private LogLevel _minimumLevel = LogLevel.Information;
@@ -34,6 +35,14 @@ public sealed class StructuredLoggerBuilder
         {
             o.BatchSize = 500;
             o.FlushInterval = TimeSpan.FromSeconds(1);
+        });
+
+    public StructuredLoggerBuilder AddClickHouse(string connectionString, string table)
+        => AddTarget(new ClickHouseTarget(connectionString, table), o =>
+        {
+            o.BatchSize = 5_000;
+            o.FlushInterval = TimeSpan.FromSeconds(2);
+            o.MinimumLevel = LogLevel.Information;
         });
 }
 

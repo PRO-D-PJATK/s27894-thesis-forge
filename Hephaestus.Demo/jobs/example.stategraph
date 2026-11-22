@@ -5,5 +5,8 @@
         <Print name="PrintTask">
             <variables message="Structured Logger Test"/>
         </Print>
+        <GitClone name="clone repo">
+            <variables repoUrl="https://github.com/githubtraining/hellogitworld" localPath="C:\Users\Jakub\dev\temp"/>
+        </GitClone>
     </units>
 </stategraph>

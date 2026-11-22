@@ -6,4 +6,5 @@ public class StateGraphExecutionContext
 {
     public bool UseStdOut { get; set; }
     public ILogger Logger { get; init; }
+    public long? RunId { get; set; }
 }

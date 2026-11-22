@@ -38,11 +38,11 @@ internal class StructuredLogger(string category, StructuredLoggerProvider provid
         
         provider.ScopeProvider.ForEachScope(static (scope, p) =>
         {
-            if (scope is IEnumerable<KeyValuePair<string, object?>> kvs)
+            if (scope is IEnumerable<KeyValuePair<string, object?>> scopeKvs)
             {
-                foreach (var (key, value) in kvs)
+                foreach (var (key, value) in scopeKvs)
                 {
-                    if (key == "{OriginalFormat}")
+                    if (key != "{OriginalFormat}")
                     {
                         p.TryAdd(key, Normalize(value));
                     }
