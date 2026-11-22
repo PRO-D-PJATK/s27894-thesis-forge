@@ -1,12 +1,11 @@
-﻿using Hephaestus.Core.Execution;
-using JetBrains.Annotations;
+﻿using JetBrains.Annotations;
 
 namespace Hephaestus.Core;
 
 public interface IUnitSpec
 {
     public string Name { get; set; }
-    public Task CreateAsync(StateGraphExecutionContext ctx);
+    public UnitCommand Plan();
 }
 
 [MeansImplicitUse]
@@ -16,4 +15,8 @@ public sealed class UnitType(string name) : Attribute
     public string Name { get; } = name;
 }
 
-
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class DefaultImage(string image) : Attribute
+{
+    public string Image { get; } = image;
+}

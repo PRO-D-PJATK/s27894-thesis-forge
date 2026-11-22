@@ -6,9 +6,8 @@
         <xs:element name="units" minOccurs="0">
           <xs:complexType>
             <xs:choice minOccurs="0" maxOccurs="unbounded">
-              <xs:element name="DotnetBuild" type="DotnetBuildUnit" />
-              <xs:element name="GitClone" type="GitCloneUnit" />
               <xs:element name="Print" type="PrintUnit" />
+              <xs:element name="Run" type="RunUnit" />
             </xs:choice>
           </xs:complexType>
         </xs:element>
@@ -16,40 +15,63 @@
       <xs:attribute name="name" type="xs:string" use="required" />
     </xs:complexType>
   </xs:element>
-  <xs:complexType name="DotnetBuildUnit">
+  <xs:complexType name="EnvVariable">
+    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="value" type="xs:string" use="required" />
+  </xs:complexType>
+  <xs:simpleType name="Duration">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="\d+(s|m|h)" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="PrintUnit">
     <xs:sequence>
+      <xs:element name="env" type="EnvVariable" minOccurs="0" maxOccurs="unbounded" />
       <xs:element name="variables" minOccurs="1">
         <xs:complexType>
-          <xs:attribute name="solution" type="xs:string" use="required" />
-          <xs:attribute name="configuration" type="xs:string" use="optional">
+          <xs:all>
+            <xs:element name="message" type="xs:string" minOccurs="0" />
+          </xs:all>
+          <xs:attribute name="message" type="xs:string" use="optional">
             <xs:annotation>
-              <xs:documentation>Default: Release</xs:documentation>
+              <xs:documentation>Required; set it as an attribute or as a child element.</xs:documentation>
             </xs:annotation>
           </xs:attribute>
         </xs:complexType>
       </xs:element>
     </xs:sequence>
     <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="image" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Default: busybox:1.37</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="timeout" type="Duration" use="optional" />
   </xs:complexType>
-  <xs:complexType name="GitCloneUnit">
+  <xs:complexType name="RunUnit">
     <xs:sequence>
+      <xs:element name="env" type="EnvVariable" minOccurs="0" maxOccurs="unbounded" />
       <xs:element name="variables" minOccurs="1">
         <xs:complexType>
-          <xs:attribute name="repoUrl" type="xs:string" use="required" />
-          <xs:attribute name="localPath" type="xs:string" use="required" />
+          <xs:all>
+            <xs:element name="script" type="xs:string" minOccurs="0" />
+            <xs:element name="shell" type="xs:string" minOccurs="0" />
+          </xs:all>
+          <xs:attribute name="script" type="xs:string" use="optional">
+            <xs:annotation>
+              <xs:documentation>Required; set it as an attribute or as a child element.</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+          <xs:attribute name="shell" type="xs:string" use="optional">
+            <xs:annotation>
+              <xs:documentation>Default: sh</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
         </xs:complexType>
       </xs:element>
     </xs:sequence>
     <xs:attribute name="name" type="xs:string" use="required" />
-  </xs:complexType>
-  <xs:complexType name="PrintUnit">
-    <xs:sequence>
-      <xs:element name="variables" minOccurs="1">
-        <xs:complexType>
-          <xs:attribute name="message" type="xs:string" use="required" />
-        </xs:complexType>
-      </xs:element>
-    </xs:sequence>
-    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="image" type="xs:string" use="required" />
+    <xs:attribute name="timeout" type="Duration" use="optional" />
   </xs:complexType>
 </xs:schema>

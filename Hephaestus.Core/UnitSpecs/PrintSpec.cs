@@ -1,16 +1,11 @@
-﻿using Hephaestus.Core.Execution;
-using Microsoft.Extensions.Logging;
-
-namespace Hephaestus.Core.UnitSpecs;
+﻿namespace Hephaestus.Core.UnitSpecs;
 
 [UnitType("Print")]
+[DefaultImage("busybox:1.37")]
 public class PrintSpec : IUnitSpec
 {
     public string Name { get; set; } = "Print";
     public required string Message { get; set; }
 
-    public async Task CreateAsync(StateGraphExecutionContext ctx)
-    {
-        ctx.Logger.LogInformation("[{name}] {msg}", Name, Message);
-    }
+    public UnitCommand Plan() => new(["echo", Message]);
 }

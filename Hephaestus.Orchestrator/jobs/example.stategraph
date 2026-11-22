@@ -2,11 +2,18 @@
             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
             xsi:noNamespaceSchemaLocation="../stategraph.xsd">
     <units>
-        <Print name="PrintTask">
-            <variables message="Structured Logger Test"/>
+        <Print name="hello">
+            <variables message="Hello from a container"/>
         </Print>
-        <GitClone name="clone repo">
-            <variables repoUrl="https://github.com/githubtraining/hellogitworld" localPath="C:\Users\Jakub\dev\temp"/>
-        </GitClone>
+        <Run name="multiline" image="alpine:3.22" timeout="1m">
+            <env name="GREETING" value="Hi"/>
+            <variables>
+                <script><![CDATA[
+echo "$GREETING from Alpine $(cat /etc/alpine-release) in $(pwd)"
+echo "progress goes to stderr" >&2
+echo "done"
+]]></script>
+            </variables>
+        </Run>
     </units>
 </stategraph>

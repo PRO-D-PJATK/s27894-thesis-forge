@@ -9,6 +9,7 @@
 
     <ItemGroup>
       <PackageReference Include="ClickHouse.Driver" Version="1.5.0" />
+      <PackageReference Include="Docker.DotNet.Enhanced" Version="4.4.1" />
       <PackageReference Include="JetBrains.Annotations" Version="2026.2.0" />
       <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
         <PrivateAssets>all</PrivateAssets>

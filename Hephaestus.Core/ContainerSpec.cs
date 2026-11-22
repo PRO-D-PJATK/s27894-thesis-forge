@@ -1,0 +1,12 @@
+namespace Hephaestus.Core;
+
+public sealed record ContainerSpec(
+    string Image,
+    IReadOnlyList<string> Command,
+    IReadOnlyDictionary<string, string> Env,
+    string WorkingDir,
+    TimeSpan? Timeout,
+    LineClassifier? ClassifyLine)
+{
+    public const string WorkspacePath = "/workspace";
+}

@@ -18,7 +18,9 @@ public static class UnitBinder
             .Where(p => p.CanWrite && p.Name != nameof(IUnitSpec.Name))
             .ToList();
 
-    public static IUnitSpec Bind(Unit unit)
+    public static string? DefaultImageOf(Type specType) => specType.GetCustomAttribute<DefaultImage>()?.Image;
+
+    public static BoundUnit Bind(Unit unit)
     {
         if (!UnitTypes.TryGetValue(unit.Type, out var specType))
         {
@@ -56,7 +58,11 @@ public static class UnitBinder
             }
         }
 
-        return spec;
+        var image = unit.Options.Image ?? DefaultImageOf(specType) ??
+            throw new InvalidDataException(
+                $"Unit '{unit.Name}' ({unit.Type}) has no default image; set the 'image' attribute.");
+
+        return new BoundUnit(spec, unit.Options, image);
     }
 
     private static object? Convert(Unit unit, PropertyInfo prop, string raw)

@@ -34,32 +34,73 @@ public static class SchemaGenerator
             new XElement(Xs + "schema",
                 new XAttribute(XNamespace.Xmlns + "xs", Xs.NamespaceName),
                 stateGraph,
+                EnvVariableType(),
+                DurationType(),
                 unitTypes,
                 enums.OrderBy(e => e.Name).Select(EnumSimpleType)));
     }
-    
+
     private static XElement UnitComplexType(string typeName, Type specType, HashSet<Type> enums)
     {
-        var defaults = Activator.CreateInstance(specType);
+        var defaultImage = UnitBinder.DefaultImageOf(specType);
         var props = UnitBinder.GetVariableProperties(specType);
 
-        var variableAttributes = props.Select(p =>
-        {
-            var required = IsRequired(p);
-            var attr = Attr(XmlName(p), XsdType(p.PropertyType, enums), required);
-            if (!required && p.GetValue(defaults) is { } value)
-                attr.Add(Doc($"Default: {value}"));
-            return attr;
-        });
+        var image = Attr("image", "xs:string", required: defaultImage is null);
+        if (defaultImage is not null)
+            image.Add(Doc($"Default: {defaultImage}"));
 
         return new XElement(Xs + "complexType", new XAttribute("name", typeName + "Unit"),
             new XElement(Xs + "sequence",
                 new XElement(Xs + "element",
+                    new XAttribute("name", "env"),
+                    new XAttribute("type", "EnvVariable"),
+                    new XAttribute("minOccurs", "0"),
+                    new XAttribute("maxOccurs", "unbounded")),
+                new XElement(Xs + "element",
                     new XAttribute("name", "variables"),
                     new XAttribute("minOccurs", props.Any(IsRequired) ? "1" : "0"),
-                    new XElement(Xs + "complexType", variableAttributes))),
-            Attr("name", "xs:string", required: true));
+                    VariablesType(specType, props, enums))),
+            Attr("name", "xs:string", required: true),
+            image,
+            Attr("timeout", "Duration", required: false));
     }
+
+    private static XElement VariablesType(Type specType, IReadOnlyList<PropertyInfo> props, HashSet<Type> enums)
+    {
+        var defaults = Activator.CreateInstance(specType);
+        var textProps = props.Where(p => p.PropertyType == typeof(string)).ToList();
+
+        var elements = textProps.Count == 0
+            ? null
+            : new XElement(Xs + "all", textProps.Select(p => new XElement(Xs + "element",
+                new XAttribute("name", XmlName(p)),
+                new XAttribute("type", "xs:string"),
+                new XAttribute("minOccurs", "0"))));
+
+        var attributes = props.Select(p =>
+        {
+            var required = IsRequired(p);
+            var canBeElement = textProps.Contains(p);
+            var attr = Attr(XmlName(p), XsdType(p.PropertyType, enums), required && !canBeElement);
+            if (required && canBeElement)
+                attr.Add(Doc("Required; set it as an attribute or as a child element."));
+            else if (!required && p.GetValue(defaults) is { } value)
+                attr.Add(Doc($"Default: {value}"));
+            return attr;
+        });
+
+        return new XElement(Xs + "complexType", elements, attributes);
+    }
+
+    private static XElement EnvVariableType() =>
+        new(Xs + "complexType", new XAttribute("name", "EnvVariable"),
+            Attr("name", "xs:string", required: true),
+            Attr("value", "xs:string", required: true));
+
+    private static XElement DurationType() =>
+        new(Xs + "simpleType", new XAttribute("name", "Duration"),
+            new XElement(Xs + "restriction", new XAttribute("base", "xs:string"),
+                new XElement(Xs + "pattern", new XAttribute("value", Duration.XsdPattern))));
     
     private static string XsdType(Type type, HashSet<Type> enums)
     {
