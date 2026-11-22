@@ -35,6 +35,7 @@ public static class SchemaGenerator
                 new XAttribute(XNamespace.Xmlns + "xs", Xs.NamespaceName),
                 stateGraph,
                 EnvVariableType(),
+                CacheMountType(),
                 DurationType(),
                 unitTypes,
                 enums.OrderBy(e => e.Name).Select(EnumSimpleType)));
@@ -54,6 +55,11 @@ public static class SchemaGenerator
                 new XElement(Xs + "element",
                     new XAttribute("name", "env"),
                     new XAttribute("type", "EnvVariable"),
+                    new XAttribute("minOccurs", "0"),
+                    new XAttribute("maxOccurs", "unbounded")),
+                new XElement(Xs + "element",
+                    new XAttribute("name", "cache"),
+                    new XAttribute("type", "CacheMount"),
                     new XAttribute("minOccurs", "0"),
                     new XAttribute("maxOccurs", "unbounded")),
                 new XElement(Xs + "element",
@@ -98,6 +104,17 @@ public static class SchemaGenerator
         new(Xs + "complexType", new XAttribute("name", "EnvVariable"),
             Attr("name", "xs:string", required: true),
             Attr("value", "xs:string", required: true));
+
+    private static XElement CacheMountType() =>
+        new(Xs + "complexType", new XAttribute("name", "CacheMount"),
+            new XElement(Xs + "attribute",
+                new XAttribute("name", "name"),
+                new XAttribute("use", "required"),
+                new XElement(Xs + "simpleType",
+                    new XElement(Xs + "restriction", new XAttribute("base", "xs:string"),
+                        new XElement(Xs + "pattern", new XAttribute("value", CacheName.XsdPattern))))),
+            Attr("path", "xs:string", required: true)
+                .WithDoc("Absolute path inside the container; the volume persists across runs."));
 
     private static XElement DurationType() =>
         new(Xs + "simpleType", new XAttribute("name", "Duration"),

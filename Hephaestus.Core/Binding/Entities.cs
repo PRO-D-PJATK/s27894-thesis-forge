@@ -11,7 +11,8 @@ public sealed record UnitOptions(
     string? Image,
     TimeSpan? Timeout,
     IReadOnlyDictionary<string, string> Env,
-    IReadOnlyList<string> DependsOn)
+    IReadOnlyList<string> DependsOn,
+    IReadOnlyList<CacheMount> Caches)
 {
     public static readonly IReadOnlySet<string> Attributes =
         new HashSet<string> { "name", "image", "timeout", "dependsOn" };
@@ -30,14 +31,19 @@ public sealed record BoundUnit(IUnitSpec Spec, UnitOptions Options, string Image
             env[key] = value;
         }
 
-        return new ContainerSpec(Image, command.Command, env, ContainerSpec.WorkspacePath,
+        var caches = Options.Caches
+            .Concat(command.Caches.Where(c => Options.Caches.All(o => o.Path != c.Path)))
+            .ToList();
+
+        return new ContainerSpec(Image, command.Command, env, caches, ContainerSpec.WorkspacePath,
             Options.Timeout, command.ClassifyLine);
     }
 }
 
 public static class StateGraphLoader
 {
-    private static readonly IReadOnlySet<string> UnitChildElements = new HashSet<string> { "env", "variables" };
+    private static readonly IReadOnlySet<string> UnitChildElements =
+        new HashSet<string> { "env", "cache", "variables" };
 
     public static StateGraph Load(string path) => Parse(XDocument.Load(path));
 
@@ -75,12 +81,35 @@ public static class StateGraphLoader
         var env = element.Elements("env").Select(e => (Required(e, "name"), Required(e, "value")));
         var dependsOn = ((string?)element.Attribute("dependsOn") ?? "")
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var caches = element.Elements("cache").Select(e => ParseCache(unit, e)).ToList();
+        if (caches.GroupBy(c => c.Path).FirstOrDefault(g => g.Count() > 1) is { } duplicate)
+        {
+            throw new InvalidDataException($"Unit '{unit}': cache path '{duplicate.Key}' is mounted more than once.");
+        }
 
         return new UnitOptions(
             (string?)element.Attribute("image"),
             timeout is null ? null : Duration.Parse(timeout),
             ToUniqueDictionary(unit, "env variable", env, StringComparer.Ordinal),
-            dependsOn.Distinct().ToList());
+            dependsOn.Distinct().ToList(),
+            caches);
+    }
+
+    private static CacheMount ParseCache(string unit, XElement element)
+    {
+        var cache = new CacheMount(Required(element, "name"), Required(element, "path"));
+        if (!CacheName.IsValid(cache.Name))
+        {
+            throw new InvalidDataException(
+                $"Unit '{unit}': cache name '{cache.Name}' may only contain letters, digits, '_', '.' and '-'.");
+        }
+
+        if (!cache.Path.StartsWith('/'))
+        {
+            throw new InvalidDataException($"Unit '{unit}': cache path '{cache.Path}' must be absolute.");
+        }
+
+        return cache;
     }
 
     private static IReadOnlyDictionary<string, string> ParseVariables(string unit, XElement element)

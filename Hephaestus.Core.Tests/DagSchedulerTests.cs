@@ -10,7 +10,7 @@ public class DagSchedulerTests
 
     private static BoundUnit Unit(string name, params string[] dependsOn) => new(
         new PrintSpec { Name = name, Message = name },
-        new UnitOptions(null, null, new Dictionary<string, string>(), dependsOn),
+        new UnitOptions(null, null, new Dictionary<string, string>(), dependsOn, []),
         "busybox");
 
     [Fact]

@@ -15,4 +15,5 @@ public class Run
     public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? FinishedAt { get; set; }
     public string? Error { get; set; }
+    public List<UnitRun> Units { get; set; } = [];
 }

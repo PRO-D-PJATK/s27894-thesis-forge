@@ -4,6 +4,7 @@ public sealed record ContainerSpec(
     string Image,
     IReadOnlyList<string> Command,
     IReadOnlyDictionary<string, string> Env,
+    IReadOnlyList<CacheMount> Caches,
     string WorkingDir,
     TimeSpan? Timeout,
     LineClassifier? ClassifyLine)

@@ -49,14 +49,26 @@ using var factory = LoggerFactory
 
 var logger = factory.CreateLogger<StateGraphExecutor>();
 using var runtime = DockerRuntime.Connect(logger);
+
+var abandoned = await RunRecorder.MarkAbandonedAsync(db);
+var orphans = await runtime.RemoveOrphansAsync(cts.Token);
+if (abandoned > 0 || orphans is not { Containers: 0, Networks: 0, Volumes: 0 })
+{
+    logger.LogWarning(
+        "Cleaned up after a previous crash: {Runs} abandoned run(s), {Containers} container(s), " +
+        "{Networks} network(s), {Volumes} volume(s)",
+        abandoned, orphans.Containers, orphans.Networks, orphans.Volumes);
+}
+
 var context = new StateGraphExecutionContext
 {
     Logger = logger,
-    MaxParallelism = options.Execution.MaxParallelism
+    MaxParallelism = options.Execution.MaxParallelism,
+    DefaultUnitTimeout = options.Execution.DefaultUnitTimeout
 };
 try
 {
-    var executor = new StateGraphExecutor(path, context, runtime) { Db = db };
+    var executor = new StateGraphExecutor(path, context, runtime, db);
     await executor.ExecuteAsync(cts.Token);
     return 0;
 }

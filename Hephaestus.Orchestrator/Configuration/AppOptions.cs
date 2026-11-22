@@ -45,4 +45,5 @@ public class PostgresConfig
 public class ExecutionConfig
 {
     [Range(1, 64)] public int MaxParallelism { get; set; } = 4;
+    public TimeSpan DefaultUnitTimeout { get; set; } = TimeSpan.FromHours(1);
 }

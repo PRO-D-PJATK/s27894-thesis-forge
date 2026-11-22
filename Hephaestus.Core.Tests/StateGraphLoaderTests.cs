@@ -54,8 +54,45 @@ public class StateGraphLoaderTests
         Assert.Equal(["first", "middle", "last"], graph.Units.Select(u => u.Name));
     }
 
+    [Fact]
+    public void Unit_level_cache_overrides_spec_cache_on_the_same_path()
+    {
+        var unit = new BoundUnit(new CachingSpec { Name = "c" },
+            new UnitOptions(null, null, new Dictionary<string, string>(), [],
+                [new CacheMount("custom", "/root/.npm"), new CacheMount("pip", "/root/.cache/pip")]),
+            "node:22");
+
+        var caches = unit.ToContainerSpec().Caches;
+
+        Assert.Equal(
+            [new CacheMount("custom", "/root/.npm"), new CacheMount("pip", "/root/.cache/pip"),
+             new CacheMount("nuget", "/root/.nuget/packages")],
+            caches);
+    }
+
+    [Fact]
+    public void Parses_cache_elements()
+    {
+        var graph = Parse("""<Run name="r" image="node:22"><cache name="npm" path="/root/.npm"/><variables script="npm ci"/></Run>""");
+
+        Assert.Equal([new CacheMount("npm", "/root/.npm")], graph.Units.Single().ToContainerSpec().Caches);
+    }
+
+    private sealed class CachingSpec : IUnitSpec
+    {
+        public string Name { get; set; } = "";
+
+        public UnitCommand Plan() => new(["true"])
+        {
+            Caches = [new CacheMount("npm", "/root/.npm"), new CacheMount("nuget", "/root/.nuget/packages")]
+        };
+    }
+
     [Theory]
     [InlineData("""<Run name="r"><variables script="true"/></Run>""", "no default image")]
+    [InlineData("""<Print name="p"><cache name="bad name" path="/c"/><variables message="x"/></Print>""", "may only contain")]
+    [InlineData("""<Print name="p"><cache name="c" path="relative"/><variables message="x"/></Print>""", "must be absolute")]
+    [InlineData("""<Print name="p"><cache name="a" path="/c"/><cache name="b" path="/c"/><variables message="x"/></Print>""", "mounted more than once")]
     [InlineData("""<Print name="p" dependson="x"><variables message="x"/></Print>""", "unknown attribute")]
     [InlineData("""<Print name="p" timeout="soon"><variables message="x"/></Print>""", "not a valid duration")]
     [InlineData("""<Print name="p"><variables message="a"><message>b</message></variables></Print>""", "more than once")]

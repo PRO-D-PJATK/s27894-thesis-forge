@@ -58,6 +58,78 @@ namespace Hephaestus.Orchestrator.Persistence.Migrations
 
                     b.ToTable("runs", (string)null);
                 });
+
+            modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.UnitRun", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ContainerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("container_id");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<long?>("ExitCode")
+                        .HasColumnType("bigint")
+                        .HasColumnName("exit_code");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("Image")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("image");
+
+                    b.Property<long>("RunId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("run_id");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UnitName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("unit_name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId", "UnitName")
+                        .IsUnique();
+
+                    b.ToTable("unit_runs", (string)null);
+                });
+
+            modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.UnitRun", b =>
+                {
+                    b.HasOne("Hephaestus.Orchestrator.Persistence.Run", null)
+                        .WithMany("Units")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.Run", b =>
+                {
+                    b.Navigation("Units");
+                });
 #pragma warning restore 612, 618
         }
     }

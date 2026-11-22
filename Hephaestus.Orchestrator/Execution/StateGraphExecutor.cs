@@ -6,30 +6,26 @@ using Microsoft.Extensions.Logging;
 
 namespace Hephaestus.Orchestrator.Execution;
 
-public class StateGraphExecutor(string path, StateGraphExecutionContext context, DockerRuntime runtime)
+public class StateGraphExecutor(string path, StateGraphExecutionContext context, DockerRuntime runtime, AppDbContext db)
 {
     private static readonly IReadOnlyDictionary<OutputStream, Dictionary<string, object?>> StreamScopes =
         Enum.GetValues<OutputStream>().ToDictionary(s => s,
             s => new Dictionary<string, object?> { ["stream"] = s.ToString().ToLowerInvariant() });
 
     public StateGraph Graph { get; } = StateGraphLoader.Load(path);
-    public AppDbContext? Db { get; set; }
 
     private ILogger Logger => context.Logger;
 
     public async Task ExecuteAsync(CancellationToken ct)
     {
-        var run = await StartRunAsync();
-        context.RunId = run?.Id;
+        using var recorder = await RunRecorder.StartAsync(db, Graph);
+        using var scope = Logger.BeginScope(new Dictionary<string, object?> { ["run_id"] = recorder.RunId });
 
-        using var scope = run is null
-            ? null
-            : Logger.BeginScope(new Dictionary<string, object?> { ["run_id"] = run.Id });
-
+        IReadOnlyDictionary<string, UnitOutcome>? outcomes = null;
         try
         {
             Logger.LogInformation("Executing {Graph}", Graph.Name);
-            var outcomes = await ExecuteUnitsAsync(ct);
+            outcomes = await ExecuteUnitsAsync(recorder, ct);
             ct.ThrowIfCancellationRequested();
 
             if (outcomes.Values.Any(o => o != UnitOutcome.Succeeded))
@@ -37,7 +33,7 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
                 throw new RunFailedException(outcomes);
             }
 
-            await FinishRunAsync(run, RunStatus.Succeeded, null);
+            await recorder.FinishAsync(RunStatus.Succeeded, null, outcomes);
         }
         catch (Exception ex)
         {
@@ -47,16 +43,19 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
                 RunFailedException => ex.Message,
                 _ => ex.ToString()
             };
-            await FinishRunAsync(run, RunStatus.Failed, error);
+            await recorder.FinishAsync(RunStatus.Failed, error, outcomes);
             throw;
         }
     }
 
-    private async Task<IReadOnlyDictionary<string, UnitOutcome>> ExecuteUnitsAsync(CancellationToken ct)
+    private async Task<IReadOnlyDictionary<string, UnitOutcome>> ExecuteUnitsAsync(
+        RunRecorder recorder, CancellationToken ct)
     {
-        await using var workspace = await runtime.CreateWorkspaceAsync(RunLabels(), ct);
-        var outcomes = await new DagScheduler(context.MaxParallelism)
-            .RunAsync(Graph.Units, (unit, token) => ExecuteUnitAsync(unit, workspace, token), ct);
+        var labels = new Dictionary<string, string> { [DockerRuntime.RunLabel] = recorder.RunId.ToString() };
+        await using var workspace = await runtime.CreateWorkspaceAsync(labels, ct);
+
+        var outcomes = await new DagScheduler(context.MaxParallelism).RunAsync(Graph.Units,
+            (unit, token) => ExecuteUnitAsync(unit, workspace, recorder, token), ct);
 
         foreach (var (unit, outcome) in outcomes)
         {
@@ -67,77 +66,61 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
         return outcomes;
     }
 
-    private async Task<bool> ExecuteUnitAsync(BoundUnit unit, RunWorkspace workspace, CancellationToken ct)
+    private async Task<bool> ExecuteUnitAsync(
+        BoundUnit unit, RunWorkspace workspace, RunRecorder recorder, CancellationToken ct)
     {
         var spec = unit.ToContainerSpec();
+        spec = spec with { Timeout = spec.Timeout ?? context.DefaultUnitTimeout };
+
         using var unitScope = Logger.BeginScope(new Dictionary<string, object?>
         {
             ["unit"] = unit.Name,
             ["image"] = spec.Image
         });
 
+        await recorder.UnitStartedAsync(unit.Name);
+        string? containerId = null;
         try
         {
-            var labels = RunLabels();
-            labels["hephaestus.unit"] = unit.Name;
+            var labels = new Dictionary<string, string>
+            {
+                [DockerRuntime.RunLabel] = recorder.RunId.ToString(),
+                [DockerRuntime.UnitLabel] = unit.Name
+            };
 
             await using var container = await runtime.CreateAsync(spec, workspace, labels, ct);
+            containerId = container.Id;
             using var containerScope =
                 Logger.BeginScope(new Dictionary<string, object?> { ["container_id"] = container.Id });
 
             var exit = await container.RunAsync(line => LogOutput(line, spec.ClassifyLine), ct);
-            if (exit.TimedOut)
+            var error = exit switch
             {
-                Logger.LogError("Unit {Unit} timed out after {Timeout}", unit.Name, spec.Timeout);
-            }
-            else if (!exit.Succeeded)
+                { TimedOut: true } => $"Timed out after {spec.Timeout}",
+                { Succeeded: false } => $"Exited with code {exit.ExitCode}",
+                _ => null
+            };
+
+            if (error is not null)
             {
-                Logger.LogError("Unit {Unit} failed with exit code {ExitCode}", unit.Name, exit.ExitCode);
+                Logger.LogError("Unit {Unit} failed: {Error}", unit.Name, error);
             }
 
+            await recorder.UnitFinishedAsync(unit.Name, exit.Succeeded,
+                exit.TimedOut ? null : exit.ExitCode, containerId, error);
             return exit.Succeeded;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.LogError(ex, "Unit {Unit} could not be run", unit.Name);
+            await recorder.UnitFinishedAsync(unit.Name, false, null, containerId, ex.Message);
             return false;
         }
     }
-
-    private Dictionary<string, string> RunLabels() => new()
-    {
-        ["hephaestus.run"] = context.RunId?.ToString() ?? "local"
-    };
 
     private void LogOutput(OutputLine line, LineClassifier? classify)
     {
         using var _ = Logger.BeginScope(StreamScopes[line.Stream]);
         Logger.Log(classify?.Invoke(line.Text) ?? LogLevel.Information, "{Line}", line.Text);
-    }
-
-    private async Task<Run?> StartRunAsync()
-    {
-        if (Db is null)
-        {
-            return null;
-        }
-
-        var run = new Run { GraphName = Graph.Name };
-        Db.Runs.Add(run);
-        await Db.SaveChangesAsync();
-        return run;
-    }
-
-    private async Task FinishRunAsync(Run? run, RunStatus status, string? error)
-    {
-        if (Db is null || run is null)
-        {
-            return;
-        }
-
-        run.Status = status;
-        run.Error = error;
-        run.FinishedAt = DateTimeOffset.UtcNow;
-        await Db.SaveChangesAsync(CancellationToken.None);
     }
 }
