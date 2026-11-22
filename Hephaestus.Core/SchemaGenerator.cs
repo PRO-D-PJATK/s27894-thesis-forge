@@ -62,7 +62,9 @@ public static class SchemaGenerator
                     VariablesType(specType, props, enums))),
             Attr("name", "xs:string", required: true),
             image,
-            Attr("timeout", "Duration", required: false));
+            Attr("timeout", "Duration", required: false),
+            Attr("dependsOn", "xs:string", required: false)
+                .WithDoc("Comma-separated names of units that must succeed first."));
     }
 
     private static XElement VariablesType(Type specType, IReadOnlyList<PropertyInfo> props, HashSet<Type> enums)
@@ -132,6 +134,12 @@ public static class SchemaGenerator
             new XAttribute("name", name),
             new XAttribute("type", type),
             new XAttribute("use", required ? "required" : "optional"));    
+    private static XElement WithDoc(this XElement element, string text)
+    {
+        element.Add(Doc(text));
+        return element;
+    }
+
     private static XElement Doc(string text) =>
         new(Xs + "annotation", new XElement(Xs + "documentation", text));
     

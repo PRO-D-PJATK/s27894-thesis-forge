@@ -49,14 +49,23 @@ using var factory = LoggerFactory
 
 var logger = factory.CreateLogger<StateGraphExecutor>();
 using var runtime = DockerRuntime.Connect(logger);
-var executor = new StateGraphExecutor(path, new StateGraphExecutionContext { Logger = logger }, runtime) { Db = db };
-
+var context = new StateGraphExecutionContext
+{
+    Logger = logger,
+    MaxParallelism = options.Execution.MaxParallelism
+};
 try
 {
+    var executor = new StateGraphExecutor(path, context, runtime) { Db = db };
     await executor.ExecuteAsync(cts.Token);
     return 0;
 }
-catch (UnitFailedException e)
+catch (InvalidDataException e)
+{
+    logger.LogError("Invalid stategraph {Path}: {Error}", path, e.Message);
+    return 2;
+}
+catch (RunFailedException e)
 {
     logger.LogError("{Error}", e.Message);
     return 1;

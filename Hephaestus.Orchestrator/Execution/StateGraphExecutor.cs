@@ -1,4 +1,5 @@
 ﻿using Hephaestus.Core;
+using Hephaestus.Core.Execution;
 using Hephaestus.Orchestrator.Containers;
 using Hephaestus.Orchestrator.Persistence;
 using Microsoft.Extensions.Logging;
@@ -28,9 +29,12 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
         try
         {
             Logger.LogInformation("Executing {Graph}", Graph.Name);
-            foreach (var unit in Graph.Units)
+            var outcomes = await ExecuteUnitsAsync(ct);
+            ct.ThrowIfCancellationRequested();
+
+            if (outcomes.Values.Any(o => o != UnitOutcome.Succeeded))
             {
-                await ExecuteUnitAsync(unit, ct);
+                throw new RunFailedException(outcomes);
             }
 
             await FinishRunAsync(run, RunStatus.Succeeded, null);
@@ -40,7 +44,7 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
             var error = ex switch
             {
                 OperationCanceledException => "Cancelled",
-                UnitFailedException => ex.Message,
+                RunFailedException => ex.Message,
                 _ => ex.ToString()
             };
             await FinishRunAsync(run, RunStatus.Failed, error);
@@ -48,7 +52,22 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
         }
     }
 
-    private async Task ExecuteUnitAsync(BoundUnit unit, CancellationToken ct)
+    private async Task<IReadOnlyDictionary<string, UnitOutcome>> ExecuteUnitsAsync(CancellationToken ct)
+    {
+        await using var workspace = await runtime.CreateWorkspaceAsync(RunLabels(), ct);
+        var outcomes = await new DagScheduler(context.MaxParallelism)
+            .RunAsync(Graph.Units, (unit, token) => ExecuteUnitAsync(unit, workspace, token), ct);
+
+        foreach (var (unit, outcome) in outcomes)
+        {
+            Logger.Log(outcome == UnitOutcome.Succeeded ? LogLevel.Information : LogLevel.Warning,
+                "Unit {Unit}: {Outcome}", unit, outcome);
+        }
+
+        return outcomes;
+    }
+
+    private async Task<bool> ExecuteUnitAsync(BoundUnit unit, RunWorkspace workspace, CancellationToken ct)
     {
         var spec = unit.ToContainerSpec();
         using var unitScope = Logger.BeginScope(new Dictionary<string, object?>
@@ -57,23 +76,38 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
             ["image"] = spec.Image
         });
 
-        var labels = new Dictionary<string, string>
+        try
         {
-            ["hephaestus.run"] = context.RunId?.ToString() ?? "local",
-            ["hephaestus.unit"] = unit.Name
-        };
+            var labels = RunLabels();
+            labels["hephaestus.unit"] = unit.Name;
 
-        await using var container = await runtime.CreateAsync(spec, labels, ct);
-        using var containerScope = Logger.BeginScope(new Dictionary<string, object?> { ["container_id"] = container.Id });
+            await using var container = await runtime.CreateAsync(spec, workspace, labels, ct);
+            using var containerScope =
+                Logger.BeginScope(new Dictionary<string, object?> { ["container_id"] = container.Id });
 
-        var exit = await container.RunAsync(line => LogOutput(line, spec.ClassifyLine), ct);
-        if (!exit.Succeeded)
-        {
-            throw new UnitFailedException(unit.Name, exit);
+            var exit = await container.RunAsync(line => LogOutput(line, spec.ClassifyLine), ct);
+            if (exit.TimedOut)
+            {
+                Logger.LogError("Unit {Unit} timed out after {Timeout}", unit.Name, spec.Timeout);
+            }
+            else if (!exit.Succeeded)
+            {
+                Logger.LogError("Unit {Unit} failed with exit code {ExitCode}", unit.Name, exit.ExitCode);
+            }
+
+            return exit.Succeeded;
         }
-
-        Logger.LogInformation("Unit {Unit} succeeded", unit.Name);
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError(ex, "Unit {Unit} could not be run", unit.Name);
+            return false;
+        }
     }
+
+    private Dictionary<string, string> RunLabels() => new()
+    {
+        ["hephaestus.run"] = context.RunId?.ToString() ?? "local"
+    };
 
     private void LogOutput(OutputLine line, LineClassifier? classify)
     {

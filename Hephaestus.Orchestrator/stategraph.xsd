@@ -6,6 +6,7 @@
         <xs:element name="units" minOccurs="0">
           <xs:complexType>
             <xs:choice minOccurs="0" maxOccurs="unbounded">
+              <xs:element name="GitClone" type="GitCloneUnit" />
               <xs:element name="Print" type="PrintUnit" />
               <xs:element name="Run" type="RunUnit" />
             </xs:choice>
@@ -24,6 +25,48 @@
       <xs:pattern value="\d+(s|m|h)" />
     </xs:restriction>
   </xs:simpleType>
+  <xs:complexType name="GitCloneUnit">
+    <xs:sequence>
+      <xs:element name="env" type="EnvVariable" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="variables" minOccurs="1">
+        <xs:complexType>
+          <xs:all>
+            <xs:element name="repoUrl" type="xs:string" minOccurs="0" />
+            <xs:element name="branch" type="xs:string" minOccurs="0" />
+            <xs:element name="path" type="xs:string" minOccurs="0" />
+          </xs:all>
+          <xs:attribute name="repoUrl" type="xs:string" use="optional">
+            <xs:annotation>
+              <xs:documentation>Required; set it as an attribute or as a child element.</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+          <xs:attribute name="branch" type="xs:string" use="optional" />
+          <xs:attribute name="path" type="xs:string" use="optional">
+            <xs:annotation>
+              <xs:documentation>Default: src</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+          <xs:attribute name="shallow" type="xs:boolean" use="optional">
+            <xs:annotation>
+              <xs:documentation>Default: True</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="image" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Default: alpine/git:2.49.1</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="timeout" type="Duration" use="optional" />
+    <xs:attribute name="dependsOn" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Comma-separated names of units that must succeed first.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
   <xs:complexType name="PrintUnit">
     <xs:sequence>
       <xs:element name="env" type="EnvVariable" minOccurs="0" maxOccurs="unbounded" />
@@ -47,6 +90,11 @@
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="timeout" type="Duration" use="optional" />
+    <xs:attribute name="dependsOn" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Comma-separated names of units that must succeed first.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
   </xs:complexType>
   <xs:complexType name="RunUnit">
     <xs:sequence>
@@ -73,5 +121,10 @@
     <xs:attribute name="name" type="xs:string" use="required" />
     <xs:attribute name="image" type="xs:string" use="required" />
     <xs:attribute name="timeout" type="Duration" use="optional" />
+    <xs:attribute name="dependsOn" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Comma-separated names of units that must succeed first.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
   </xs:complexType>
 </xs:schema>

@@ -9,8 +9,16 @@ public sealed class DockerRuntime(IDockerClient docker, ILogger logger) : IDispo
 {
     public static DockerRuntime Connect(ILogger logger) => new(new DockerClientBuilder().Build(), logger);
 
+    public async Task<RunWorkspace> CreateWorkspaceAsync(IDictionary<string, string> labels, CancellationToken ct)
+    {
+        var name = $"heph-{Guid.NewGuid():N}"[..17];
+        await docker.Volumes.CreateAsync(new VolumesCreateParameters { Name = name, Labels = labels }, ct);
+        await docker.Networks.CreateNetworkAsync(new NetworksCreateParameters { Name = name, Labels = labels }, ct);
+        return new RunWorkspace(docker, name);
+    }
+
     public async Task<ContainerHandle> CreateAsync(
-        ContainerSpec spec, IDictionary<string, string> labels, CancellationToken ct)
+        ContainerSpec spec, RunWorkspace workspace, IDictionary<string, string> labels, CancellationToken ct)
     {
         await EnsureImageAsync(spec.Image, ct);
 
@@ -23,7 +31,15 @@ public sealed class DockerRuntime(IDockerClient docker, ILogger logger) : IDispo
             Labels = labels,
             AttachStdout = true,
             AttachStderr = true,
-            Tty = false
+            Tty = false,
+            HostConfig = new HostConfig
+            {
+                Mounts =
+                [
+                    new Mount { Type = "volume", Source = workspace.VolumeName, Target = ContainerSpec.WorkspacePath }
+                ],
+                NetworkMode = workspace.NetworkName
+            }
         }, ct);
 
         return new ContainerHandle(docker, created.ID, spec.Timeout);

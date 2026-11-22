@@ -2,18 +2,23 @@
             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
             xsi:noNamespaceSchemaLocation="../stategraph.xsd">
     <units>
-        <Print name="hello">
-            <variables message="Hello from a container"/>
-        </Print>
-        <Run name="multiline" image="alpine:3.22" timeout="1m">
-            <env name="GREETING" value="Hi"/>
+        <GitClone name="clone">
+            <variables repoUrl="https://github.com/githubtraining/hellogitworld"/>
+        </GitClone>
+        <Run name="list-files" image="alpine:3.22" dependsOn="clone">
+            <variables script="ls -la src"/>
+        </Run>
+        <Run name="count-lines" image="alpine:3.22" dependsOn="clone" timeout="1m">
+            <env name="TARGET" value="src"/>
             <variables>
                 <script><![CDATA[
-echo "$GREETING from Alpine $(cat /etc/alpine-release) in $(pwd)"
-echo "progress goes to stderr" >&2
-echo "done"
+echo "Counting lines in $TARGET"
+find "$TARGET" -type f -not -path '*/.git/*' | xargs wc -l | tail -n 1
 ]]></script>
             </variables>
         </Run>
+        <Print name="done" dependsOn="list-files, count-lines">
+            <variables message="All checks finished"/>
+        </Print>
     </units>
 </stategraph>

@@ -1,4 +1,5 @@
 ﻿using System.Xml.Linq;
+using Hephaestus.Core.Execution;
 
 namespace Hephaestus.Core;
 
@@ -6,9 +7,14 @@ public sealed record StateGraph(string Name, IReadOnlyList<BoundUnit> Units);
 
 public sealed record Unit(string Name, string Type, UnitOptions Options, IReadOnlyDictionary<string, string> Variables);
 
-public sealed record UnitOptions(string? Image, TimeSpan? Timeout, IReadOnlyDictionary<string, string> Env)
+public sealed record UnitOptions(
+    string? Image,
+    TimeSpan? Timeout,
+    IReadOnlyDictionary<string, string> Env,
+    IReadOnlyList<string> DependsOn)
 {
-    public static readonly IReadOnlySet<string> Attributes = new HashSet<string> { "name", "image", "timeout" };
+    public static readonly IReadOnlySet<string> Attributes =
+        new HashSet<string> { "name", "image", "timeout", "dependsOn" };
 }
 
 public sealed record BoundUnit(IUnitSpec Spec, UnitOptions Options, string Image)
@@ -33,10 +39,11 @@ public static class StateGraphLoader
 {
     private static readonly IReadOnlySet<string> UnitChildElements = new HashSet<string> { "env", "variables" };
 
-    public static StateGraph Load(string path)
+    public static StateGraph Load(string path) => Parse(XDocument.Load(path));
+
+    public static StateGraph Parse(XDocument document)
     {
-        var root = XDocument.Load(path)
-            .Root ?? throw new InvalidDataException($"{path} is an empty document.");
+        var root = document.Root ?? throw new InvalidDataException("The stategraph document is empty.");
         if (root.Name != "stategraph")
         {
             throw new InvalidDataException($"Expected <stategraph> element, but was <{root.Name}>");
@@ -48,7 +55,7 @@ public static class StateGraphLoader
             .Select(UnitBinder.Bind)
             .ToList() ?? [];
 
-        return new StateGraph(Required(root, "name"), units);
+        return new StateGraph(Required(root, "name"), Topology.Sort(units));
     }
 
     private static Unit ParseUnit(XElement element)
@@ -66,11 +73,14 @@ public static class StateGraphLoader
     {
         var timeout = (string?)element.Attribute("timeout");
         var env = element.Elements("env").Select(e => (Required(e, "name"), Required(e, "value")));
+        var dependsOn = ((string?)element.Attribute("dependsOn") ?? "")
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
         return new UnitOptions(
             (string?)element.Attribute("image"),
             timeout is null ? null : Duration.Parse(timeout),
-            ToUniqueDictionary(unit, "env variable", env, StringComparer.Ordinal));
+            ToUniqueDictionary(unit, "env variable", env, StringComparer.Ordinal),
+            dependsOn.Distinct().ToList());
     }
 
     private static IReadOnlyDictionary<string, string> ParseVariables(string unit, XElement element)

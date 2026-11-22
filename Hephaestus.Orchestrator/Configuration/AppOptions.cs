@@ -10,10 +10,11 @@ public class AppOptions
 
     [Required] public LoggingConfig Logging { get; set; } = new();
     [Required] public PostgresConfig Postgres { get; set; } = new();
+    [Required] public ExecutionConfig Execution { get; set; } = new();
 
     public void Validate()
     {
-        foreach (var section in new object[] { this, Logging, Postgres })
+        foreach (var section in new object[] { this, Logging, Postgres, Execution })
         {
             Validator.ValidateObject(section, new ValidationContext(section), validateAllProperties: true);
         }
@@ -39,4 +40,9 @@ public class ClickHouseConfig
 public class PostgresConfig
 {
     [Required] public string ConnectionString { get; set; } = "";
+}
+
+public class ExecutionConfig
+{
+    [Range(1, 64)] public int MaxParallelism { get; set; } = 4;
 }
