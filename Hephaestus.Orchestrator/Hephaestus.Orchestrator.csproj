@@ -11,6 +11,13 @@
       <PackageReference Include="CommunityToolkit.VectorData.Qdrant" Version="1.0.1" />
       <PackageReference Include="Docker.DotNet.Enhanced" Version="4.4.1" />
       <PackageReference Include="JetBrains.Annotations" Version="2026.2.0" />
+      <PackageReference Include="Microsoft.Agents.AI" Version="1.28.0" />
+      <PackageReference Include="Microsoft.Agents.AI.OpenAI" Version="1.28.0" />
+      <PackageReference Include="Microsoft.Agents.AI.Workflows" Version="1.28.0" />
+      <PackageReference Include="Microsoft.Agents.AI.Workflows.Generators" Version="1.28.0">
+        <PrivateAssets>all</PrivateAssets>
+        <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      </PackageReference>
       <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
         <PrivateAssets>all</PrivateAssets>
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
