@@ -58,6 +58,15 @@ public static class UnitBinder
             }
         }
 
+        try
+        {
+            spec.Plan();
+        }
+        catch (ArgumentException e)
+        {
+            throw new InvalidDataException($"Unit '{unit.Name}' ({unit.Type}): {e.Message}", e);
+        }
+
         var image = unit.Options.Image ?? DefaultImageOf(specType) ??
             throw new InvalidDataException(
                 $"Unit '{unit.Name}' ({unit.Type}) has no default image; set the 'image' attribute.");

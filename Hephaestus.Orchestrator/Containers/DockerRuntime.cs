@@ -3,18 +3,20 @@ using Docker.DotNet.Models;
 using Microsoft.Extensions.Logging;
 using CacheMount = Hephaestus.Core.CacheMount;
 using ContainerSpec = Hephaestus.Core.ContainerSpec;
+using UnitNetwork = Hephaestus.Core.UnitNetwork;
 
 namespace Hephaestus.Orchestrator.Containers;
 
 public sealed record OrphanCleanup(int Containers, int Networks, int Volumes);
 
-public sealed class DockerRuntime(IDockerClient docker, ILogger logger) : IDisposable
+public sealed class DockerRuntime(IDockerClient docker, string registryContainer, ILogger logger) : IDisposable
 {
     public const string RunLabel = "hephaestus.run";
     public const string UnitLabel = "hephaestus.unit";
     public const string CacheLabel = "hephaestus.cache";
 
-    public static DockerRuntime Connect(ILogger logger) => new(new DockerClientBuilder().Build(), logger);
+    public static DockerRuntime Connect(string registryContainer, ILogger logger) =>
+        new(new DockerClientBuilder().Build(), registryContainer, logger);
 
     public async Task<RunWorkspace> CreateWorkspaceAsync(IDictionary<string, string> labels, CancellationToken ct)
     {
@@ -27,7 +29,7 @@ public sealed class DockerRuntime(IDockerClient docker, ILogger logger) : IDispo
     public async Task<ContainerHandle> CreateAsync(
         ContainerSpec spec, RunWorkspace workspace, IDictionary<string, string> labels, CancellationToken ct)
     {
-        await EnsureImageAsync(spec.Image, ct);
+        await EnsureImageAsync(spec.Image, spec.AlwaysPull, ct);
 
         var mounts = new List<Mount>
         {
@@ -38,19 +40,36 @@ public sealed class DockerRuntime(IDockerClient docker, ILogger logger) : IDispo
             mounts.Add(new Mount { Type = "volume", Source = await EnsureCacheAsync(cache, ct), Target = cache.Path });
         }
 
-        var created = await docker.Containers.CreateContainerAsync(new CreateContainerParameters
+        var parameters = new CreateContainerParameters
         {
             Image = spec.Image,
-            Entrypoint = [.. spec.Command],
-            WorkingDir = spec.WorkingDir,
             Env = spec.Env.Select(kv => $"{kv.Key}={kv.Value}").ToList(),
             Labels = labels,
             AttachStdout = true,
             AttachStderr = true,
             Tty = false,
-            HostConfig = new HostConfig { Mounts = mounts, NetworkMode = workspace.NetworkName }
-        }, ct);
+            HostConfig = new HostConfig
+            {
+                Mounts = mounts,
+                NetworkMode = spec.Network switch
+                {
+                    UnitNetwork.Registry => $"container:{registryContainer}",
+                    _ => workspace.NetworkName
+                },
+                SecurityOpt = spec.SecurityOptions.ToList()
+            }
+        };
+        if (spec.Command is not null)
+        {
+            parameters.Entrypoint = [.. spec.Command];
+        }
 
+        if (spec.WorkingDir is not null)
+        {
+            parameters.WorkingDir = spec.WorkingDir;
+        }
+
+        var created = await docker.Containers.CreateContainerAsync(parameters, ct);
         return new ContainerHandle(docker, created.ID, spec.Timeout);
     }
 
@@ -94,15 +113,18 @@ public sealed class DockerRuntime(IDockerClient docker, ILogger logger) : IDispo
         return name;
     }
 
-    private async Task EnsureImageAsync(string image, CancellationToken ct)
+    private async Task EnsureImageAsync(string image, bool alwaysPull, CancellationToken ct)
     {
-        try
+        if (!alwaysPull)
         {
-            await docker.Images.InspectImageAsync(image, ct);
-            return;
-        }
-        catch (DockerImageNotFoundException)
-        {
+            try
+            {
+                await docker.Images.InspectImageAsync(image, ct);
+                return;
+            }
+            catch (DockerImageNotFoundException)
+            {
+            }
         }
 
         logger.LogInformation("Pulling image {Image}", image);

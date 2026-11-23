@@ -1,0 +1,23 @@
+<stategraph name="Build and run a .NET image"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+            xsi:noNamespaceSchemaLocation="../stategraph.xsd">
+    <units>
+        <GitClone name="clone">
+            <variables repoUrl="https://github.com/dotnet/dotnet-docker"/>
+        </GitClone>
+        <DotnetBuild name="publish" dependsOn="clone" image="mcr.microsoft.com/dotnet/sdk:11.0-preview" timeout="10m">
+            <variables project="src/samples/ConsoleApp/ConsoleApp.csproj" publishTo="publish"/>
+        </DotnetBuild>
+        <BuildDockerImage name="image" dependsOn="publish" timeout="10m">
+            <variables tag="localhost:5000/hephaestus/consoleapp:demo" context="publish">
+                <dockerfileContent><![CDATA[
+FROM mcr.microsoft.com/dotnet/runtime:11.0-preview
+WORKDIR /app
+COPY . .
+ENTRYPOINT ["dotnet", "ConsoleApp.dll"]
+]]></dockerfileContent>
+            </variables>
+        </BuildDockerImage>
+        <RunImage name="run" dependsOn="image" image="localhost:5000/hephaestus/consoleapp:demo" timeout="1m"/>
+    </units>
+</stategraph>

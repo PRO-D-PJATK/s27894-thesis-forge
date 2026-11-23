@@ -6,8 +6,11 @@
         <xs:element name="units" minOccurs="0">
           <xs:complexType>
             <xs:choice minOccurs="0" maxOccurs="unbounded">
+              <xs:element name="BuildDockerImage" type="BuildDockerImageUnit" />
+              <xs:element name="DotnetBuild" type="DotnetBuildUnit" />
               <xs:element name="GitClone" type="GitCloneUnit" />
               <xs:element name="Print" type="PrintUnit" />
+              <xs:element name="RunImage" type="RunImageUnit" />
               <xs:element name="Run" type="RunUnit" />
             </xs:choice>
           </xs:complexType>
@@ -39,6 +42,84 @@
       <xs:pattern value="\d+(s|m|h)" />
     </xs:restriction>
   </xs:simpleType>
+  <xs:complexType name="BuildDockerImageUnit">
+    <xs:sequence>
+      <xs:element name="env" type="EnvVariable" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="cache" type="CacheMount" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="variables" minOccurs="1">
+        <xs:complexType>
+          <xs:all>
+            <xs:element name="tag" type="xs:string" minOccurs="0" />
+            <xs:element name="context" type="xs:string" minOccurs="0" />
+            <xs:element name="dockerfile" type="xs:string" minOccurs="0" />
+            <xs:element name="dockerfileContent" type="xs:string" minOccurs="0" />
+          </xs:all>
+          <xs:attribute name="tag" type="xs:string" use="optional">
+            <xs:annotation>
+              <xs:documentation>Required; set it as an attribute or as a child element.</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+          <xs:attribute name="context" type="xs:string" use="optional">
+            <xs:annotation>
+              <xs:documentation>Default: .</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+          <xs:attribute name="dockerfile" type="xs:string" use="optional" />
+          <xs:attribute name="dockerfileContent" type="xs:string" use="optional" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="image" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Default: moby/buildkit:v0.23.2-rootless</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="timeout" type="Duration" use="optional" />
+    <xs:attribute name="dependsOn" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Comma-separated names of units that must succeed first.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
+  <xs:complexType name="DotnetBuildUnit">
+    <xs:sequence>
+      <xs:element name="env" type="EnvVariable" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="cache" type="CacheMount" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="variables" minOccurs="1">
+        <xs:complexType>
+          <xs:all>
+            <xs:element name="project" type="xs:string" minOccurs="0" />
+            <xs:element name="configuration" type="xs:string" minOccurs="0" />
+            <xs:element name="publishTo" type="xs:string" minOccurs="0" />
+          </xs:all>
+          <xs:attribute name="project" type="xs:string" use="optional">
+            <xs:annotation>
+              <xs:documentation>Required; set it as an attribute or as a child element.</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+          <xs:attribute name="configuration" type="xs:string" use="optional">
+            <xs:annotation>
+              <xs:documentation>Default: Release</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+          <xs:attribute name="publishTo" type="xs:string" use="optional" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="image" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Default: mcr.microsoft.com/dotnet/sdk:10.0</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="timeout" type="Duration" use="optional" />
+    <xs:attribute name="dependsOn" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Comma-separated names of units that must succeed first.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
   <xs:complexType name="GitCloneUnit">
     <xs:sequence>
       <xs:element name="env" type="EnvVariable" minOccurs="0" maxOccurs="unbounded" />
@@ -130,6 +211,29 @@
           <xs:attribute name="shell" type="xs:string" use="optional">
             <xs:annotation>
               <xs:documentation>Default: sh</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="image" type="xs:string" use="required" />
+    <xs:attribute name="timeout" type="Duration" use="optional" />
+    <xs:attribute name="dependsOn" type="xs:string" use="optional">
+      <xs:annotation>
+        <xs:documentation>Comma-separated names of units that must succeed first.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
+  <xs:complexType name="RunImageUnit">
+    <xs:sequence>
+      <xs:element name="env" type="EnvVariable" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="cache" type="CacheMount" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="variables" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="alwaysPull" type="xs:boolean" use="optional">
+            <xs:annotation>
+              <xs:documentation>Default: True</xs:documentation>
             </xs:annotation>
           </xs:attribute>
         </xs:complexType>

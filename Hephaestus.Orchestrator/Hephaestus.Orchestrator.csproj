@@ -28,7 +28,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <None Update="jobs\example.stategraph" CopyToOutputDirectory="PreserveNewest" />
+        <None Update="jobs\*.stategraph" CopyToOutputDirectory="PreserveNewest" />
         <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
         <None Update="Logging\Targets\Clickhouse\ddl\CREATE.sql" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>

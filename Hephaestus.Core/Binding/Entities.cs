@@ -35,8 +35,14 @@ public sealed record BoundUnit(IUnitSpec Spec, UnitOptions Options, string Image
             .Concat(command.Caches.Where(c => Options.Caches.All(o => o.Path != c.Path)))
             .ToList();
 
-        return new ContainerSpec(Image, command.Command, env, caches, ContainerSpec.WorkspacePath,
-            Options.Timeout, command.ClassifyLine);
+        var workingDir = command.UsesImageDefault ? null : ContainerSpec.WorkspacePath;
+
+        return new ContainerSpec(Image, command.Command, env, caches, workingDir, Options.Timeout, command.ClassifyLine)
+        {
+            SecurityOptions = command.SecurityOptions,
+            Network = command.Network,
+            AlwaysPull = command.AlwaysPull
+        };
     }
 }
 

@@ -11,10 +11,11 @@ public class AppOptions
     [Required] public LoggingConfig Logging { get; set; } = new();
     [Required] public PostgresConfig Postgres { get; set; } = new();
     [Required] public ExecutionConfig Execution { get; set; } = new();
+    [Required] public RegistryConfig Registry { get; set; } = new();
 
     public void Validate()
     {
-        foreach (var section in new object[] { this, Logging, Postgres, Execution })
+        foreach (var section in new object[] { this, Logging, Postgres, Execution, Registry })
         {
             Validator.ValidateObject(section, new ValidationContext(section), validateAllProperties: true);
         }
@@ -40,6 +41,11 @@ public class ClickHouseConfig
 public class PostgresConfig
 {
     [Required] public string ConnectionString { get; set; } = "";
+}
+
+public class RegistryConfig
+{
+    [Required] public string Container { get; set; } = "hephaestus-registry";
 }
 
 public class ExecutionConfig

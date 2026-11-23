@@ -48,7 +48,7 @@ using var factory = LoggerFactory
         }));
 
 var logger = factory.CreateLogger<StateGraphExecutor>();
-using var runtime = DockerRuntime.Connect(logger);
+using var runtime = DockerRuntime.Connect(options.Registry.Container, logger);
 
 var abandoned = await RunRecorder.MarkAbandonedAsync(db);
 var orphans = await runtime.RemoveOrphansAsync(cts.Token);
