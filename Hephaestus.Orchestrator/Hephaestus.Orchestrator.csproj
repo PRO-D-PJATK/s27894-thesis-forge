@@ -8,12 +8,16 @@
 
     <ItemGroup>
       <PackageReference Include="ClickHouse.Driver" Version="1.5.0" />
+      <PackageReference Include="CommunityToolkit.VectorData.Qdrant" Version="1.0.1" />
       <PackageReference Include="Docker.DotNet.Enhanced" Version="4.4.1" />
       <PackageReference Include="JetBrains.Annotations" Version="2026.2.0" />
       <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
         <PrivateAssets>all</PrivateAssets>
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       </PackageReference>
+      <PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />
+      <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+      <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
       <PackageReference Include="MudBlazor" Version="9.14.0" />
       <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
     </ItemGroup>

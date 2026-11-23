@@ -369,6 +369,47 @@ body {
 .copy-button { margin-left: 2px; opacity: 0.6; }
 .copy-button:hover { opacity: 1; }
 
+/* ---------- failures ---------- */
+
+.failure-row { padding: 8px 16px 12px; border-top: 1px solid var(--mud-palette-lines-default); }
+.failure-row:first-of-type { border-top: none; }
+.failure-head { display: flex; align-items: center; gap: 12px; }
+.failure-signal { margin-top: 6px; max-height: 180px; overflow: auto; }
+
+.failure-tail {
+    margin: 4px 0 10px;
+    max-height: 260px;
+    overflow: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.failure-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    border: 1px solid var(--chip, var(--mud-palette-lines-default));
+    color: var(--chip, var(--mud-palette-text-secondary));
+    background: color-mix(in srgb, var(--chip, transparent) 12%, transparent);
+}
+
+.failure-chip.new { --chip: var(--mud-palette-error); }
+.failure-chip.seen { --chip: var(--mud-palette-warning); }
+.failure-chip.pending { --chip: var(--mud-palette-info); }
+
+.clickable { cursor: pointer; }
+.cluster-title { max-width: 640px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cluster-heading { font-size: 18px !important; word-break: break-word; }
+.occurrence-detail td { background: var(--mud-palette-background); padding: 10px 16px !important; }
+
 /* ---------- logs ---------- */
 
 .log-panel { display: flex; flex-direction: column; overflow: hidden; }

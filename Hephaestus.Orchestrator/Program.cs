@@ -2,13 +2,18 @@
 using Hephaestus.Orchestrator.Components;
 using Hephaestus.Orchestrator.Configuration;
 using Hephaestus.Orchestrator.Containers;
+using CommunityToolkit.VectorData.Qdrant;
 using Hephaestus.Orchestrator.Execution;
+using Hephaestus.Orchestrator.Failures;
 using Hephaestus.Orchestrator.Logging;
 using Hephaestus.Orchestrator.Logging.Targets.Clickhouse;
 using Hephaestus.Orchestrator.Persistence;
 using Hephaestus.Orchestrator.Web;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.VectorData;
 using MudBlazor.Services;
+using Qdrant.Client;
 
 if (args is ["--schema", var outPath])
 {
@@ -19,6 +24,8 @@ if (args is ["--schema", var outPath])
 var options = AppConfiguration.Load();
 var postgres = options.Postgres.ConnectionString;
 var clickhouse = options.Logging.Clickhouse;
+var failures = options.Failures;
+var modelDirectory = Path.GetFullPath(failures.ModelDirectory);
 
 await ClickHouseTarget.EnsureTableAsync(clickhouse.ConnectionString, clickhouse.Table);
 
@@ -44,6 +51,8 @@ await using (var db = AppDbContext.Create(postgres))
     }
 }
 
+await OnnxEmbeddingGenerator.EnsureModelAsync(modelDirectory, failures.ModelUrl, logger);
+
 var web = WebApplication.CreateBuilder(args);
 web.Services
     .AddSingleton(options)
@@ -52,9 +61,19 @@ web.Services
     {
         Logger = logger,
         MaxParallelism = options.Execution.MaxParallelism,
-        DefaultUnitTimeout = options.Execution.DefaultUnitTimeout
+        DefaultUnitTimeout = options.Execution.DefaultUnitTimeout,
+        FailureTailLines = failures.TailLines,
+        FailureMaxSignalLines = failures.MaxSignalLines
     })
     .AddSingleton(new ClickHouseLogReader(clickhouse.ConnectionString, clickhouse.Table))
+    .AddSingleton<VectorStoreCollection<ulong, FailureVector>>(_ => new QdrantCollection<ulong, FailureVector>(
+        new QdrantClient(failures.Qdrant.Host, failures.Qdrant.Port), failures.Qdrant.Collection, ownsClient: true))
+    .AddSingleton(sp => new FailureMatcher(
+        sp.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>(),
+        sp.GetRequiredService<VectorStoreCollection<ulong, FailureVector>>(),
+        failures.SimilarityThreshold))
+    .AddSingleton<FailureIndexer>()
+    .AddHostedService(sp => sp.GetRequiredService<FailureIndexer>())
     .AddSingleton<GraphCatalog>()
     .AddSingleton<RunLauncher>()
     .AddHostedService(sp => sp.GetRequiredService<RunLauncher>())
@@ -62,6 +81,7 @@ web.Services
     .AddMudServices()
     .AddRazorComponents()
     .AddInteractiveServerComponents();
+web.Services.AddEmbeddingGenerator(new OnnxEmbeddingGenerator(modelDirectory)).UseLogging();
 
 await using var app = web.Build();
 app.UseAntiforgery();

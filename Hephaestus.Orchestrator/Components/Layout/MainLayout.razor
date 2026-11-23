@@ -13,6 +13,8 @@
         <MudAppBar Elevation="0" Class="app-bar">
             <MudIcon Icon="@Icons.Material.Filled.LocalFireDepartment" Class="brand-mark"/>
             <span class="brand-word">HEPHAESTUS</span>
+            <MudButton Href="/failures" Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small"
+                       StartIcon="@Icons.Material.Outlined.BugReport" Class="ml-6">Failures</MudButton>
             <MudSpacer/>
             @if (Launcher.ActiveCount > 0)
             {

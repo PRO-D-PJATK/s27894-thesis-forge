@@ -1,0 +1,75 @@
+@page "/failures"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>Failures · Hephaestus</PageTitle>
+
+<div class="report-title">
+    <h1>Failures</h1>
+    <MudSpacer/>
+    <MudTextField T="string" @bind-Value="_search" Placeholder="Search" Immediate="true" Clearable="true"
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Class="log-search"/>
+</div>
+
+@if (_clusters is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary"/>
+}
+else if (_clusters.Count == 0)
+{
+    <div class="empty-state">No failures recorded yet.</div>
+}
+else
+{
+    <section class="panel">
+        <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="details-table">
+            <thead>
+            <tr>
+                <th>Issue</th>
+                <th>Occurrences</th>
+                <th>Graphs</th>
+                <th>First seen</th>
+                <th>Last seen</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var cluster in Visible)
+            {
+                <tr class="clickable" @onclick="() => Nav.NavigateTo(ClusterPage.Url(cluster.Id))">
+                    <td class="mono small cluster-title">@cluster.Title</td>
+                    <td class="mono">@cluster.OccurrenceCount</td>
+                    <td class="small">@string.Join(", ", cluster.Graphs)</td>
+                    <td class="small" title="@StatusStyle.Absolute(cluster.FirstSeenAt)">@StatusStyle.Relative(cluster.FirstSeenAt)</td>
+                    <td class="small" title="@StatusStyle.Absolute(cluster.LastSeenAt)">@StatusStyle.Relative(cluster.LastSeenAt)</td>
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    </section>
+}
+
+@code {
+    private sealed record ClusterRow(
+        long Id, string Title, int OccurrenceCount, List<string> Graphs,
+        DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt);
+
+    private List<ClusterRow>? _clusters;
+    private string? _search;
+
+    private IEnumerable<ClusterRow> Visible => string.IsNullOrWhiteSpace(_search)
+        ? _clusters!
+        : _clusters!.Where(c => c.Title.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                                || c.Graphs.Any(g => g.Contains(_search, StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _clusters = await db.FailureClusters.AsNoTracking()
+            .Where(c => c.OccurrenceCount > 0)
+            .OrderByDescending(c => c.LastSeenAt)
+            .Select(c => new ClusterRow(c.Id, c.Title, c.OccurrenceCount,
+                c.Occurrences.Select(o => o.GraphName).Distinct().ToList(), c.FirstSeenAt, c.LastSeenAt))
+            .ToListAsync();
+    }
+}

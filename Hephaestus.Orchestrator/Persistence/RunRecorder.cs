@@ -1,5 +1,6 @@
 using Hephaestus.Core;
 using Hephaestus.Core.Execution;
+using Hephaestus.Orchestrator.Failures;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hephaestus.Orchestrator.Persistence;
@@ -12,17 +13,20 @@ public sealed class RunRecorder : IDisposable
     private readonly Run _run;
     private readonly IReadOnlyDictionary<string, UnitRun> _units;
     private readonly SemaphoreSlim _dbAccess = new(1);
+    private readonly Action<long>? _onFailureRecorded;
 
-    private RunRecorder(AppDbContext db, Run run)
+    private RunRecorder(AppDbContext db, Run run, Action<long>? onFailureRecorded)
     {
         _db = db;
         _run = run;
         _units = run.Units.ToDictionary(u => u.UnitName);
+        _onFailureRecorded = onFailureRecorded;
     }
 
     public long RunId => _run.Id;
 
-    public static async Task<RunRecorder> StartAsync(AppDbContext db, StateGraph graph, string graphFile)
+    public static async Task<RunRecorder> StartAsync(AppDbContext db, StateGraph graph, string graphFile,
+        Action<long>? onFailureRecorded = null)
     {
         var run = new Run
         {
@@ -32,7 +36,7 @@ public sealed class RunRecorder : IDisposable
         };
         db.Runs.Add(run);
         await db.SaveChangesAsync();
-        return new RunRecorder(db, run);
+        return new RunRecorder(db, run, onFailureRecorded);
     }
 
     public static async Task<int> MarkAbandonedAsync(AppDbContext db)
@@ -59,8 +63,11 @@ public sealed class RunRecorder : IDisposable
         _units[unit].StartedAt = DateTimeOffset.UtcNow;
     });
 
-    public Task UnitFinishedAsync(string unit, bool succeeded, long? exitCode, string? containerId, string? error) =>
-        SaveAsync(() =>
+    public async Task UnitFinishedAsync(string unit, bool succeeded, long? exitCode, string? containerId,
+        string? error, FailureReport? failure = null)
+    {
+        FailureOccurrence? occurrence = null;
+        await SaveAsync(() =>
         {
             var record = _units[unit];
             record.Status = succeeded ? UnitRunStatus.Succeeded : UnitRunStatus.Failed;
@@ -68,7 +75,19 @@ public sealed class RunRecorder : IDisposable
             record.ContainerId = containerId;
             record.Error = error;
             record.FinishedAt = DateTimeOffset.UtcNow;
+
+            if (failure is not null)
+            {
+                occurrence = FailureOccurrence.From(failure, record, _run.GraphName);
+                _db.FailureOccurrences.Add(occurrence);
+            }
         });
+
+        if (occurrence is not null)
+        {
+            _onFailureRecorded?.Invoke(occurrence.Id);
+        }
+    }
 
     public Task FinishAsync(RunStatus status, string? error, IReadOnlyDictionary<string, UnitOutcome>? outcomes) =>
         SaveAsync(() =>

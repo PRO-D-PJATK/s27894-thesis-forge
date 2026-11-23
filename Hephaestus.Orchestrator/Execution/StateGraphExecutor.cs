@@ -1,6 +1,7 @@
 ﻿using Hephaestus.Core;
 using Hephaestus.Core.Execution;
 using Hephaestus.Orchestrator.Containers;
+using Hephaestus.Orchestrator.Failures;
 using Hephaestus.Orchestrator.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -78,6 +79,8 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
         });
 
         await recorder.UnitStartedAsync(unit.Name);
+        var capture = new FailureCapture(context.FailureTailLines, context.FailureMaxSignalLines,
+            spec.ClassifyLine is not null);
         string? containerId = null;
         try
         {
@@ -92,12 +95,12 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
             using var containerScope =
                 Logger.BeginScope(new Dictionary<string, object?> { ["container_id"] = container.Id });
 
-            var exit = await container.RunAsync(line => LogOutput(line, spec.ClassifyLine), ct);
-            var error = exit switch
+            var exit = await container.RunAsync(line => LogOutput(line, spec.ClassifyLine, capture), ct);
+            var (error, kind) = exit switch
             {
-                { TimedOut: true } => $"Timed out after {spec.Timeout}",
-                { Succeeded: false } => $"Exited with code {exit.ExitCode}",
-                _ => null
+                { TimedOut: true } => ($"Timed out after {spec.Timeout}", FailureKind.Timeout),
+                { Succeeded: false } => ($"Exited with code {exit.ExitCode}", FailureKind.ExitCode),
+                _ => ((string?)null, default(FailureKind))
             };
 
             if (error is not null)
@@ -106,20 +109,24 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
             }
 
             await recorder.UnitFinishedAsync(unit.Name, exit.Succeeded,
-                exit.TimedOut ? null : exit.ExitCode, containerId, error);
+                exit.TimedOut ? null : exit.ExitCode, containerId, error,
+                error is null ? null : capture.ToReport(kind, error));
             return exit.Succeeded;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.LogError(ex, "Unit {Unit} could not be run", unit.Name);
-            await recorder.UnitFinishedAsync(unit.Name, false, null, containerId, ex.Message);
+            await recorder.UnitFinishedAsync(unit.Name, false, null, containerId, ex.Message,
+                capture.ToReport(FailureKind.Exception, "Could not be run", ex));
             return false;
         }
     }
 
-    private void LogOutput(OutputLine line, LineClassifier? classify)
+    private void LogOutput(OutputLine line, LineClassifier? classify, FailureCapture capture)
     {
+        var level = classify?.Invoke(line.Text) ?? LogLevel.Information;
+        capture.Add(line, level);
         using var _ = Logger.BeginScope(StreamScopes[line.Stream]);
-        Logger.Log(classify?.Invoke(line.Text) ?? LogLevel.Information, "{Line}", line.Text);
+        Logger.Log(level, "{Line}", line.Text);
     }
 }

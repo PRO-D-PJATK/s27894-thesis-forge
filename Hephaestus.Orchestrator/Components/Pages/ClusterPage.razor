@@ -1,0 +1,115 @@
+@page "/failures/{ClusterId:long}"
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>Failure #@ClusterId · Hephaestus</PageTitle>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary"/>
+}
+else if (_cluster is null)
+{
+    <div class="empty-state">Failure cluster #@ClusterId does not exist.</div>
+}
+else
+{
+    <div class="crumbs mono"><a href="/failures">failures</a> <span class="crumb-sep">/</span> #@_cluster.Id</div>
+    <div class="report-title">
+        <h1 class="mono cluster-heading">@_cluster.Title</h1>
+    </div>
+
+    <div class="stat-grid">
+        <div class="panel stat">
+            <span class="eyebrow">Occurrences</span>
+            <span class="stat-value mono">@_cluster.OccurrenceCount</span>
+        </div>
+        <div class="panel stat">
+            <span class="eyebrow">Units</span>
+            <span class="stat-value small">@string.Join(", ", _cluster.Occurrences.Select(o => o.UnitName).Distinct())</span>
+        </div>
+        <div class="panel stat">
+            <span class="eyebrow">First seen</span>
+            <span class="stat-value" title="@StatusStyle.Absolute(_cluster.FirstSeenAt)">@StatusStyle.Relative(_cluster.FirstSeenAt)</span>
+        </div>
+        <div class="panel stat">
+            <span class="eyebrow">Last seen</span>
+            <span class="stat-value" title="@StatusStyle.Absolute(_cluster.LastSeenAt)">@StatusStyle.Relative(_cluster.LastSeenAt)</span>
+        </div>
+    </div>
+
+    <section class="panel">
+        <div class="panel-header">
+            <span class="eyebrow">Occurrences</span>
+            <span class="muted small">Click a row to see the captured output</span>
+        </div>
+        <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="details-table">
+            <thead>
+            <tr>
+                <th>Run</th>
+                <th>Graph</th>
+                <th>Unit</th>
+                <th>Result</th>
+                <th>Similarity</th>
+                <th>When</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var occurrence in _cluster.Occurrences)
+            {
+                <tr class="clickable" @onclick="() => Toggle(occurrence.Id)">
+                    <td class="mono"><a href="/runs/@occurrence.RunId" @onclick:stopPropagation="true">#@occurrence.RunId</a></td>
+                    <td class="small">@occurrence.GraphName</td>
+                    <td class="mono unit-colored" style="@StatusStyle.UnitHue(occurrence.UnitName)">@occurrence.UnitName</td>
+                    <td class="small">@occurrence.Summary</td>
+                    <td class="mono small">@(occurrence.Similarity is { } s ? s.ToString("0.00") : "first")</td>
+                    <td class="small" title="@StatusStyle.Absolute(occurrence.CreatedAt)">@StatusStyle.Relative(occurrence.CreatedAt)</td>
+                </tr>
+                @if (_expanded.Contains(occurrence.Id))
+                {
+                    <tr class="occurrence-detail">
+                        <td colspan="6">
+                            @if (!string.IsNullOrWhiteSpace(occurrence.SignalText))
+                            {
+                                <span class="eyebrow">Errors</span>
+                                <pre class="error-text failure-signal">@occurrence.SignalText</pre>
+                            }
+                            <span class="eyebrow">Last output</span>
+                            <pre class="failure-tail">@occurrence.TailText</pre>
+                            <span class="eyebrow">Normalized (embedded)</span>
+                            <pre class="failure-tail">@occurrence.NormalizedText</pre>
+                        </td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </MudSimpleTable>
+    </section>
+}
+
+@code {
+    public static string Url(long clusterId) => $"/failures/{clusterId}";
+
+    [Parameter] public long ClusterId { get; set; }
+
+    private readonly HashSet<long> _expanded = [];
+    private FailureCluster? _cluster;
+    private bool _loading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _cluster = await db.FailureClusters.AsNoTracking()
+            .Include(c => c.Occurrences.OrderByDescending(o => o.CreatedAt))
+            .FirstOrDefaultAsync(c => c.Id == ClusterId);
+        _loading = false;
+    }
+
+    private void Toggle(long occurrenceId)
+    {
+        if (!_expanded.Remove(occurrenceId))
+        {
+            _expanded.Add(occurrenceId);
+        }
+    }
+}

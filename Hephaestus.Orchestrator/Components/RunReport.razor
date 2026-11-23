@@ -64,6 +64,31 @@ else
         <div class="banner banner-error"><pre>@error</pre></div>
     }
 
+    @if (_failures.Count > 0)
+    {
+        <section class="panel">
+            <div class="panel-header">
+                <span class="eyebrow">Failures</span>
+                <a class="muted small" href="/failures">All failures</a>
+            </div>
+            @foreach (var failure in _failures)
+            {
+                <div class="failure-row">
+                    <div class="failure-head">
+                        <span class="mono unit-colored" style="@StatusStyle.UnitHue(failure.UnitName)">@failure.UnitName</span>
+                        <span class="muted small">@failure.Summary</span>
+                        <MudSpacer/>
+                        <FailureChip Occurrence="failure"/>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(failure.SignalText))
+                    {
+                        <pre class="error-text failure-signal">@failure.SignalText</pre>
+                    }
+                </div>
+            }
+        </section>
+    }
+
     <section class="panel">
         <div class="panel-header">
             <span class="eyebrow">Pipeline</span>
@@ -124,13 +149,16 @@ else
     private readonly CancellationTokenSource _cts = new();
     private readonly LogTail _tail = new();
     private Run? _run;
+    private List<FailureOccurrence> _failures = [];
     private List<string> _unitNames = [];
     private bool _notFound;
     private string? _loadError;
     private IReadOnlyCollection<string> _unitFilter = [];
     private Task? _polling;
 
-    private bool Settled => _notFound || _run?.FinishedAt is { } finished && DateTimeOffset.UtcNow - finished > LogSettleTime;
+    private bool Settled => _notFound || _run?.FinishedAt is { } finished
+        && DateTimeOffset.UtcNow - finished > LogSettleTime
+        && _failures.All(f => f.Status != FailureIndexStatus.Pending);
 
     protected override void OnInitialized() => _polling = PollAsync(_cts.Token);
 
@@ -166,6 +194,11 @@ else
             _run = await db.Runs.AsNoTracking()
                 .Include(r => r.Units.OrderBy(u => u.Id))
                 .FirstOrDefaultAsync(r => r.Id == RunId, ct);
+            _failures = await db.FailureOccurrences.AsNoTracking()
+                .Include(o => o.Cluster)
+                .Where(o => o.RunId == RunId)
+                .OrderBy(o => o.Id)
+                .ToListAsync(ct);
         }
 
         _notFound = _run is null;

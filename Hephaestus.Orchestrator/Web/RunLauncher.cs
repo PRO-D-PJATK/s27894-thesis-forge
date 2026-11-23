@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Hephaestus.Orchestrator.Containers;
 using Hephaestus.Orchestrator.Execution;
+using Hephaestus.Orchestrator.Failures;
 using Hephaestus.Orchestrator.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,7 +11,8 @@ public sealed class RunLauncher(
     GraphCatalog catalog,
     StateGraphExecutionContext context,
     DockerRuntime runtime,
-    IDbContextFactory<AppDbContext> dbFactory) : IHostedService, IDisposable
+    IDbContextFactory<AppDbContext> dbFactory,
+    FailureIndexer failureIndexer) : IHostedService, IDisposable
 {
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentDictionary<long, Task> _active = new();
@@ -28,7 +30,7 @@ public sealed class RunLauncher(
         RunRecorder recorder;
         try
         {
-            recorder = await RunRecorder.StartAsync(db, executor.Graph, graphFile);
+            recorder = await RunRecorder.StartAsync(db, executor.Graph, graphFile, failureIndexer.Enqueue);
         }
         catch
         {

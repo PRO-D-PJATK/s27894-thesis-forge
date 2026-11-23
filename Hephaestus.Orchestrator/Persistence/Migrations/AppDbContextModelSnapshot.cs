@@ -22,6 +22,132 @@ namespace Hephaestus.Orchestrator.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.FailureCluster", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<int>("OccurrenceCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("occurrence_count");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LastSeenAt");
+
+                    b.ToTable("failure_clusters", (string)null);
+                });
+
+            modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.FailureOccurrence", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("ClusterId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cluster_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<string>("GraphName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("graph_name");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("NormalizedText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("normalized_text");
+
+                    b.Property<long>("RunId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("SignalText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("signal_text");
+
+                    b.Property<double?>("Similarity")
+                        .HasColumnType("double precision")
+                        .HasColumnName("similarity");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("summary");
+
+                    b.Property<string>("TailText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tail_text");
+
+                    b.Property<string>("UnitName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("unit_name");
+
+                    b.Property<long>("UnitRunId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("unit_run_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClusterId");
+
+                    b.HasIndex("Fingerprint");
+
+                    b.HasIndex("RunId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("UnitRunId")
+                        .IsUnique();
+
+                    b.ToTable("failure_occurrences", (string)null);
+                });
+
             modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.Run", b =>
                 {
                     b.Property<long>("Id")
@@ -123,6 +249,22 @@ namespace Hephaestus.Orchestrator.Persistence.Migrations
                     b.ToTable("unit_runs", (string)null);
                 });
 
+            modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.FailureOccurrence", b =>
+                {
+                    b.HasOne("Hephaestus.Orchestrator.Persistence.FailureCluster", "Cluster")
+                        .WithMany("Occurrences")
+                        .HasForeignKey("ClusterId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Hephaestus.Orchestrator.Persistence.UnitRun", null)
+                        .WithMany()
+                        .HasForeignKey("UnitRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Cluster");
+                });
+
             modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.UnitRun", b =>
                 {
                     b.HasOne("Hephaestus.Orchestrator.Persistence.Run", null)
@@ -130,6 +272,11 @@ namespace Hephaestus.Orchestrator.Persistence.Migrations
                         .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.FailureCluster", b =>
+                {
+                    b.Navigation("Occurrences");
                 });
 
             modelBuilder.Entity("Hephaestus.Orchestrator.Persistence.Run", b =>
