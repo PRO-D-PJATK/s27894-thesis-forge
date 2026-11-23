@@ -1,12 +1,14 @@
 ﻿using Hephaestus.Core;
+using Hephaestus.Orchestrator.Components;
 using Hephaestus.Orchestrator.Configuration;
 using Hephaestus.Orchestrator.Containers;
 using Hephaestus.Orchestrator.Execution;
 using Hephaestus.Orchestrator.Logging;
 using Hephaestus.Orchestrator.Logging.Targets.Clickhouse;
 using Hephaestus.Orchestrator.Persistence;
+using Hephaestus.Orchestrator.Web;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
+using MudBlazor.Services;
 
 if (args is ["--schema", var outPath])
 {
@@ -14,76 +16,56 @@ if (args is ["--schema", var outPath])
     return 0;
 }
 
-var path = args is [var graphPath] ? graphPath : "jobs/example.stategraph";
-
-using var cts = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) =>
-{
-    e.Cancel = true;
-    cts.Cancel();
-};
-
 var options = AppConfiguration.Load();
-var logPath = Path.GetFullPath(options.Logging.LogPath);
-Console.WriteLine(logPath);
-
-await using var db = AppDbContext.Create(options.Postgres.ConnectionString);
-await db.Database.MigrateAsync();
-
+var postgres = options.Postgres.ConnectionString;
 var clickhouse = options.Logging.Clickhouse;
-if (clickhouse is not null)
-{
-    await ClickHouseTarget.EnsureTableAsync(clickhouse.ConnectionString, clickhouse.Table);
-}
 
-using var factory = LoggerFactory
-    .Create(builder => builder
-        .AddStructured(log =>
-        {
-            log.AddConsole().AddJsonFile(logPath);
-            if (clickhouse is not null)
-            {
-                log.AddClickHouse(clickhouse.ConnectionString, clickhouse.Table);
-            }
-        }));
+await ClickHouseTarget.EnsureTableAsync(clickhouse.ConnectionString, clickhouse.Table);
 
-var logger = factory.CreateLogger<StateGraphExecutor>();
+using var executionLogs = LoggerFactory.Create(builder => builder
+    .AddStructured(log => log
+        .AddConsole()
+        .AddJsonFile(Path.GetFullPath(options.Logging.LogPath))
+        .AddClickHouse(clickhouse.ConnectionString, clickhouse.Table)));
+var logger = executionLogs.CreateLogger<StateGraphExecutor>();
 using var runtime = DockerRuntime.Connect(options.Registry.Container, logger);
 
-var abandoned = await RunRecorder.MarkAbandonedAsync(db);
-var orphans = await runtime.RemoveOrphansAsync(cts.Token);
-if (abandoned > 0 || orphans is not { Containers: 0, Networks: 0, Volumes: 0 })
+await using (var db = AppDbContext.Create(postgres))
 {
-    logger.LogWarning(
-        "Cleaned up after a previous crash: {Runs} abandoned run(s), {Containers} container(s), " +
-        "{Networks} network(s), {Volumes} volume(s)",
-        abandoned, orphans.Containers, orphans.Networks, orphans.Volumes);
+    await db.Database.MigrateAsync();
+    var abandoned = await RunRecorder.MarkAbandonedAsync(db);
+    var orphans = await runtime.RemoveOrphansAsync(CancellationToken.None);
+    if (abandoned > 0 || orphans is not { Containers: 0, Networks: 0, Volumes: 0 })
+    {
+        logger.LogWarning(
+            "Cleaned up after a previous crash: {Runs} abandoned run(s), {Containers} container(s), " +
+            "{Networks} network(s), {Volumes} volume(s)",
+            abandoned, orphans.Containers, orphans.Networks, orphans.Volumes);
+    }
 }
 
-var context = new StateGraphExecutionContext
-{
-    Logger = logger,
-    MaxParallelism = options.Execution.MaxParallelism,
-    DefaultUnitTimeout = options.Execution.DefaultUnitTimeout
-};
-try
-{
-    var executor = new StateGraphExecutor(path, context, runtime, db);
-    await executor.ExecuteAsync(cts.Token);
-    return 0;
-}
-catch (InvalidDataException e)
-{
-    logger.LogError("Invalid stategraph {Path}: {Error}", path, e.Message);
-    return 2;
-}
-catch (RunFailedException e)
-{
-    logger.LogError("{Error}", e.Message);
-    return 1;
-}
-catch (OperationCanceledException)
-{
-    logger.LogWarning("Run cancelled");
-    return 130;
-}
+var web = WebApplication.CreateBuilder(args);
+web.Services
+    .AddSingleton(options)
+    .AddSingleton(runtime)
+    .AddSingleton(new StateGraphExecutionContext
+    {
+        Logger = logger,
+        MaxParallelism = options.Execution.MaxParallelism,
+        DefaultUnitTimeout = options.Execution.DefaultUnitTimeout
+    })
+    .AddSingleton(new ClickHouseLogReader(clickhouse.ConnectionString, clickhouse.Table))
+    .AddSingleton<GraphCatalog>()
+    .AddSingleton<RunLauncher>()
+    .AddHostedService(sp => sp.GetRequiredService<RunLauncher>())
+    .AddDbContextFactory<AppDbContext>(o => o.UseNpgsql(postgres))
+    .AddMudServices()
+    .AddRazorComponents()
+    .AddInteractiveServerComponents();
+
+await using var app = web.Build();
+app.UseAntiforgery();
+app.MapStaticAssets();
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+await app.RunAsync();
+return 0;

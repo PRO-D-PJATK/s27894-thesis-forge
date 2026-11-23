@@ -1,0 +1,196 @@
+@implements IAsyncDisposable
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ClickHouseLogReader LogReader
+@inject IJSRuntime JS
+
+@if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">Could not refresh the report: @_loadError</MudAlert>
+}
+
+@if (_run is null)
+{
+    @if (_notFound)
+    {
+        <MudAlert Severity="Severity.Warning">Run #@RunId does not exist.</MudAlert>
+    }
+    else
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary"/>
+    }
+}
+else
+{
+    <div class="d-flex align-center gap-3">
+        <MudText Typo="Typo.h5">@_run.GraphName</MudText>
+        <MudText Typo="Typo.h5" Color="Color.Secondary">#@_run.Id</MudText>
+        <MudChip T="string" Color="@StatusStyle.Of(_run.Status)">@_run.Status</MudChip>
+        @if (_run.Status == RunStatus.Running)
+        {
+            <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Info"/>
+        }
+    </div>
+    <MudText Typo="Typo.body2" Color="Color.Secondary">
+        @_run.GraphFile · started @_run.StartedAt.ToLocalTime().ToString("G")
+        @if (_run.FinishedAt is { } finished)
+        {
+            <text> · finished @finished.ToLocalTime().ToString("G")</text>
+        }
+        · @StatusStyle.Duration(_run.StartedAt, _run.FinishedAt)
+    </MudText>
+
+    @if (_run.Error is { } error)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">
+            <pre class="error-text">@error</pre>
+        </MudAlert>
+    }
+
+    <MudTable Items="_run.Units" Dense="true" Hover="true" Elevation="1" Class="mt-4">
+        <HeaderContent>
+            <MudTh>Unit</MudTh>
+            <MudTh>Image</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Exit code</MudTh>
+            <MudTh>Container</MudTh>
+            <MudTh>Duration</MudTh>
+            <MudTh>Error</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><b>@context.UnitName</b></MudTd>
+            <MudTd><code>@context.Image</code></MudTd>
+            <MudTd>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text"
+                         Color="@StatusStyle.Of(context.Status)">@context.Status</MudChip>
+            </MudTd>
+            <MudTd>@context.ExitCode</MudTd>
+            <MudTd><code title="@context.ContainerId">@context.ContainerId?[..Math.Min(12, context.ContainerId.Length)]</code></MudTd>
+            <MudTd>@StatusStyle.Duration(context.StartedAt, context.FinishedAt)</MudTd>
+            <MudTd><span class="error-text">@context.Error</span></MudTd>
+        </RowTemplate>
+    </MudTable>
+
+    <MudPaper Elevation="1" Class="pa-3 mt-4">
+        <div class="d-flex align-center flex-wrap gap-2 mb-2">
+            <MudText Typo="Typo.h6" Class="flex-grow-1">Logs</MudText>
+            <MudChipSet T="string" SelectionMode="SelectionMode.MultiSelection" CheckMark="true" Size="Size.Small"
+                        @bind-SelectedValues="_unitFilter">
+                @foreach (var unit in _run.Units)
+                {
+                    <MudChip T="string" Value="unit.UnitName" Text="@unit.UnitName"/>
+                }
+            </MudChipSet>
+            <MudSwitch T="bool" @bind-Value="_follow" Label="Follow" Color="Color.Primary"/>
+        </div>
+        <div class="log-view" @ref="_logView">
+            @if (_tail.Lines.Count == 0)
+            {
+                <span class="log-empty">No log lines yet.</span>
+            }
+            <Virtualize Items="VisibleLines()" Context="line" ItemSize="18" OverscanCount="30">
+                <div class="log-line log-@line.Level.ToLowerInvariant()">
+                    <span class="log-time">@line.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff")</span>
+                    <span class="log-unit">@line.Unit</span>
+                    <span class="log-message">@line.Message@(line.Exception.Length > 0 ? "\n" + line.Exception : "")</span>
+                </div>
+            </Virtualize>
+        </div>
+    </MudPaper>
+}
+
+@code {
+    // ClickHouse flushes every 2s, so keep polling a bit after the run finishes to pick up the last lines.
+    private static readonly TimeSpan LogSettleTime = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
+
+    [Parameter] public long RunId { get; set; }
+
+    private readonly CancellationTokenSource _cts = new();
+    private readonly LogTail _tail = new();
+    private Run? _run;
+    private bool _notFound;
+    private string? _loadError;
+    private bool _follow = true;
+    private bool _scrollPending;
+    private IReadOnlyCollection<string> _unitFilter = [];
+    private ElementReference _logView;
+    private Task? _polling;
+
+    private bool Settled => _notFound || _run?.FinishedAt is { } finished && DateTimeOffset.UtcNow - finished > LogSettleTime;
+
+    protected override void OnInitialized() => _polling = PollAsync(_cts.Token);
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(PollInterval);
+        try
+        {
+            do
+            {
+                try
+                {
+                    await RefreshAsync(ct);
+                    _loadError = null;
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    _loadError = e.Message;
+                }
+
+                StateHasChanged();
+            } while (!Settled && await timer.WaitForNextTickAsync(ct));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task RefreshAsync(CancellationToken ct)
+    {
+        await using (var db = await DbFactory.CreateDbContextAsync(ct))
+        {
+            _run = await db.Runs.AsNoTracking()
+                .Include(r => r.Units.OrderBy(u => u.Id))
+                .FirstOrDefaultAsync(r => r.Id == RunId, ct);
+        }
+
+        _notFound = _run is null;
+        if (_run is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<LogLine> batch;
+        int added;
+        do
+        {
+            batch = await LogReader.ReadAsync(RunId, _tail.Cursor, ct);
+            added = _tail.Append(batch);
+            _scrollPending |= added > 0 && _follow;
+        } while (batch.Count == ClickHouseLogReader.PageSize && added > 0);
+    }
+
+    private List<LogLine> VisibleLines() => _unitFilter.Count == 0
+        ? [.. _tail.Lines]
+        : _tail.Lines.Where(l => _unitFilter.Contains(l.Unit)).ToList();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_scrollPending)
+        {
+            _scrollPending = false;
+            await JS.InvokeVoidAsync("hephaestus.scrollToEnd", _logView);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _cts.CancelAsync();
+        if (_polling is not null)
+        {
+            await _polling;
+        }
+
+        _cts.Dispose();
+    }
+}

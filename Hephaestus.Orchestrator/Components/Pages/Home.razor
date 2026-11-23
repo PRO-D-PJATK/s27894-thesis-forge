@@ -1,0 +1,19 @@
+@page "/"
+@page "/runs/{RunId:long}"
+
+<PageTitle>Hephaestus</PageTitle>
+
+@if (RunId is { } id)
+{
+    <RunReport @key="id" RunId="id"/>
+}
+else
+{
+    <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mt-8" Align="Align.Center">
+        Execute a stategraph or pick one of its runs.
+    </MudText>
+}
+
+@code {
+    [Parameter] public long? RunId { get; set; }
+}

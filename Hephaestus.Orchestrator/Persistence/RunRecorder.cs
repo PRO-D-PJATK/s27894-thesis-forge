@@ -22,11 +22,12 @@ public sealed class RunRecorder : IDisposable
 
     public long RunId => _run.Id;
 
-    public static async Task<RunRecorder> StartAsync(AppDbContext db, StateGraph graph)
+    public static async Task<RunRecorder> StartAsync(AppDbContext db, StateGraph graph, string graphFile)
     {
         var run = new Run
         {
             GraphName = graph.Name,
+            GraphFile = graphFile,
             Units = graph.Units.Select(u => new UnitRun { UnitName = u.Name, Image = u.Image }).ToList()
         };
         db.Runs.Add(run);

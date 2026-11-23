@@ -1,0 +1,157 @@
+@implements IDisposable
+@inject GraphCatalog Catalog
+@inject RunLauncher Launcher
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<div class="d-flex align-center px-3 pt-3 pb-1">
+    <MudText Typo="Typo.overline" Class="flex-grow-1">Stategraphs</MudText>
+    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" OnClick="RefreshAsync"/>
+</div>
+
+<MudTreeView T="string" Hover="true" Dense="true" SelectionMode="SelectionMode.SingleSelection"
+             SelectedValue="_selected" SelectedValueChanged="Select">
+    @foreach (var graph in _graphs)
+    {
+        <MudTreeViewItem T="string" Value="@GraphValue(graph.File)" @bind-Expanded="_expanded[graph.File]"
+                         Icon="@Icons.Material.Outlined.AccountTree">
+            <BodyContent>
+                <div class="d-flex align-center flex-grow-1 gap-2 min-w-0">
+                    <div class="flex-grow-1 min-w-0">
+                        <MudText Typo="Typo.body2" Class="text-truncate">@graph.File</MudText>
+                        <MudText Typo="Typo.caption" Class="text-truncate d-block"
+                                 Color="@(graph.Error is null ? Color.Secondary : Color.Error)"
+                                 title="@(graph.Error ?? graph.Name)">
+                            @(graph.Error ?? graph.Name)
+                        </MudText>
+                    </div>
+                    @if (graph.Error is null)
+                    {
+                        <span @onclick:stopPropagation="true">
+                            <MudTooltip Text="Execute">
+                                <MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Color="Color.Success"
+                                               Size="Size.Small" Disabled="@_launching.Contains(graph.File)"
+                                               OnClick="() => ExecuteAsync(graph.File)"/>
+                            </MudTooltip>
+                        </span>
+                    }
+                </div>
+            </BodyContent>
+            <ChildContent>
+                @foreach (var run in _runs.GetValueOrDefault(graph.File, []))
+                {
+                    <MudTreeViewItem T="string" Value="@RunValue(run.Id)">
+                        <BodyContent>
+                            <div class="d-flex align-center flex-grow-1 gap-2">
+                                <MudText Typo="Typo.body2">#@run.Id</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="flex-grow-1">
+                                    @run.StartedAt.ToLocalTime().ToString("g")
+                                </MudText>
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Text"
+                                         Color="@StatusStyle.Of(run.Status)">@run.Status</MudChip>
+                            </div>
+                        </BodyContent>
+                    </MudTreeViewItem>
+                }
+            </ChildContent>
+        </MudTreeViewItem>
+    }
+</MudTreeView>
+
+@code {
+    private const int RunsPerGraph = 20;
+
+    private IReadOnlyList<GraphEntry> _graphs = [];
+    private Dictionary<string, List<Run>> _runs = [];
+    private readonly Dictionary<string, bool> _expanded = [];
+    private readonly HashSet<string> _launching = [];
+    private string? _selected;
+
+    private static string GraphValue(string file) => $"graph:{file}";
+    private static string RunValue(long id) => $"run:{id}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Launcher.RunsChanged += OnRunsChanged;
+        Nav.LocationChanged += OnLocationChanged;
+        _selected = SelectedFromUrl();
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        var graphs = Catalog.List();
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var runs = new Dictionary<string, List<Run>>();
+        foreach (var graph in graphs)
+        {
+            runs[graph.File] = await db.Runs.AsNoTracking()
+                .Where(r => r.GraphFile == graph.File)
+                .OrderByDescending(r => r.StartedAt)
+                .Take(RunsPerGraph)
+                .ToListAsync();
+        }
+
+        // Swap in only after every await: Blazor renders in between, and the markup indexes _expanded by file.
+        foreach (var graph in graphs)
+        {
+            _expanded.TryAdd(graph.File, true);
+        }
+
+        _graphs = graphs;
+        _runs = runs;
+    }
+
+    private async Task ExecuteAsync(string file)
+    {
+        _launching.Add(file);
+        try
+        {
+            var runId = await Launcher.LaunchAsync(file);
+            Nav.NavigateTo($"runs/{runId}");
+        }
+        catch (Exception e)
+        {
+            Snackbar.Add($"Could not start {file}: {e.Message}", Severity.Error);
+        }
+        finally
+        {
+            _launching.Remove(file);
+        }
+    }
+
+    private void Select(string? value)
+    {
+        if (value?.StartsWith("run:") == true)
+        {
+            Nav.NavigateTo($"runs/{value["run:".Length..]}");
+        }
+
+        _selected = SelectedFromUrl();
+    }
+
+    private string? SelectedFromUrl()
+    {
+        var path = Nav.ToBaseRelativePath(Nav.Uri);
+        return path.StartsWith("runs/") && long.TryParse(path["runs/".Length..], out var id) ? RunValue(id) : null;
+    }
+
+    private void OnRunsChanged() => InvokeAsync(async () =>
+    {
+        await RefreshAsync();
+        StateHasChanged();
+    });
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _selected = SelectedFromUrl();
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Launcher.RunsChanged -= OnRunsChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}

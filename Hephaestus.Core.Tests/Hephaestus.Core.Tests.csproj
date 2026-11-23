@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Hephaestus.Core\Hephaestus.Core.csproj" />
+    <ProjectReference Include="..\Hephaestus.Orchestrator\Hephaestus.Orchestrator.csproj" />
   </ItemGroup>
 
 </Project>

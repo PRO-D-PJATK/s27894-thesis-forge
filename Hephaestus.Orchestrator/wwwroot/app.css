@@ -1,0 +1,66 @@
+.min-w-0 {
+    min-width: 0;
+}
+
+.error-text {
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+    font-family: inherit;
+}
+
+.log-view {
+    height: 60vh;
+    overflow: auto;
+    padding: 8px;
+    border-radius: 4px;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 18px;
+}
+
+.log-empty {
+    color: #808080;
+}
+
+.log-line {
+    display: flex;
+    gap: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.log-time {
+    color: #808080;
+    flex: none;
+}
+
+.log-unit {
+    color: #4fc1ff;
+    flex: none;
+    width: 14ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.log-message {
+    flex: 1;
+    min-width: 0;
+}
+
+.log-warning .log-message {
+    color: #dcdcaa;
+}
+
+.log-error .log-message,
+.log-critical .log-message {
+    color: #f48771;
+}
+
+.log-debug .log-message,
+.log-trace .log-message {
+    color: #808080;
+}

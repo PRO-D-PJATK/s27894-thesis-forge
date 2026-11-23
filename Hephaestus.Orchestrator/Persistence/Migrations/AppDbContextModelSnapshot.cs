@@ -39,6 +39,10 @@ namespace Hephaestus.Orchestrator.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
 
+                    b.Property<string>("GraphFile")
+                        .HasColumnType("text")
+                        .HasColumnName("graph_file");
+
                     b.Property<string>("GraphName")
                         .IsRequired()
                         .HasColumnType("text")
@@ -55,6 +59,8 @@ namespace Hephaestus.Orchestrator.Persistence.Migrations
                         .HasColumnName("status");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GraphFile", "StartedAt");
 
                     b.ToTable("runs", (string)null);
                 });

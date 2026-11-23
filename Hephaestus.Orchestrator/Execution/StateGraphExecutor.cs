@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Hephaestus.Orchestrator.Execution;
 
-public class StateGraphExecutor(string path, StateGraphExecutionContext context, DockerRuntime runtime, AppDbContext db)
+public class StateGraphExecutor(string path, StateGraphExecutionContext context, DockerRuntime runtime)
 {
     private static readonly IReadOnlyDictionary<OutputStream, Dictionary<string, object?>> StreamScopes =
         Enum.GetValues<OutputStream>().ToDictionary(s => s,
@@ -16,9 +16,8 @@ public class StateGraphExecutor(string path, StateGraphExecutionContext context,
 
     private ILogger Logger => context.Logger;
 
-    public async Task ExecuteAsync(CancellationToken ct)
+    public async Task ExecuteAsync(RunRecorder recorder, CancellationToken ct)
     {
-        using var recorder = await RunRecorder.StartAsync(db, Graph);
         using var scope = Logger.BeginScope(new Dictionary<string, object?> { ["run_id"] = recorder.RunId });
 
         IReadOnlyDictionary<string, UnitOutcome>? outcomes = null;

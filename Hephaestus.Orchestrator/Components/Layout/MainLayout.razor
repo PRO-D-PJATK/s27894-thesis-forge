@@ -1,0 +1,20 @@
+@inherits LayoutComponentBase
+
+<MudThemeProvider/>
+<MudPopoverProvider/>
+<MudDialogProvider/>
+<MudSnackbarProvider/>
+
+<MudLayout>
+    <MudAppBar Elevation="1" Dense="true">
+        <MudIcon Icon="@Icons.Material.Filled.Whatshot" Class="mr-2"/>
+        <MudText Typo="Typo.h6">Hephaestus</MudText>
+    </MudAppBar>
+    <MudDrawer Open="true" Fixed="true" ClipMode="DrawerClipMode.Always" Variant="DrawerVariant.Persistent"
+               Width="380px" Elevation="1">
+        <GraphTree/>
+    </MudDrawer>
+    <MudMainContent Class="pa-4">
+        @Body
+    </MudMainContent>
+</MudLayout>

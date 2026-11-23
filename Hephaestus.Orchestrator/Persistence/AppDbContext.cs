@@ -17,6 +17,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(r => r.Id);
             e.Property(r => r.Id).HasColumnName("id").UseIdentityAlwaysColumn();
             e.Property(r => r.GraphName).HasColumnName("graph_name").IsRequired();
+            e.Property(r => r.GraphFile).HasColumnName("graph_file");
+            e.HasIndex(r => new { r.GraphFile, r.StartedAt });
             e.Property(r => r.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(32);
             e.Property(r => r.StartedAt).HasColumnName("started_at");
             e.Property(r => r.FinishedAt).HasColumnName("finished_at");
