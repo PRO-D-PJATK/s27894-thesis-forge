@@ -4,7 +4,7 @@ using Hephaestus.Orchestrator.Configuration;
 
 namespace Hephaestus.Orchestrator.Web;
 
-public sealed record GraphEntry(string File, string? Name, string? Error);
+public sealed record GraphEntry(string File, string? Name, int Units, string? Error);
 
 public class GraphCatalog(AppOptions options)
 {
@@ -32,11 +32,12 @@ public class GraphCatalog(AppOptions options)
         var file = Path.GetFileName(path);
         try
         {
-            return new GraphEntry(file, StateGraphLoader.Load(path).Name, null);
+            var graph = StateGraphLoader.Load(path);
+            return new GraphEntry(file, graph.Name, graph.Units.Count, null);
         }
         catch (Exception e) when (e is InvalidDataException or XmlException or IOException)
         {
-            return new GraphEntry(file, null, e.Message);
+            return new GraphEntry(file, null, 0, e.Message);
         }
     }
 }

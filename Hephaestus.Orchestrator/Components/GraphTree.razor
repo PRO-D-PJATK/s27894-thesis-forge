@@ -1,55 +1,67 @@
-@implements IDisposable
+@implements IAsyncDisposable
 @inject GraphCatalog Catalog
 @inject RunLauncher Launcher
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
 
-<div class="d-flex align-center px-3 pt-3 pb-1">
-    <MudText Typo="Typo.overline" Class="flex-grow-1">Stategraphs</MudText>
-    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" OnClick="RefreshAsync"/>
+<div class="tree-header">
+    <span class="eyebrow">Stategraphs</span>
+    <MudTooltip Text="Reload stategraphs">
+        <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" OnClick="RefreshAsync"/>
+    </MudTooltip>
 </div>
 
-<MudTreeView T="string" Hover="true" Dense="true" SelectionMode="SelectionMode.SingleSelection"
-             SelectedValue="_selected" SelectedValueChanged="Select">
+<MudTreeView T="string" Hover="true" Dense="true" Color="Color.Primary" SelectionMode="SelectionMode.SingleSelection"
+             SelectedValue="_selected" SelectedValueChanged="Select" Class="graph-tree">
     @foreach (var graph in _graphs)
     {
-        <MudTreeViewItem T="string" Value="@GraphValue(graph.File)" @bind-Expanded="_expanded[graph.File]"
-                         Icon="@Icons.Material.Outlined.AccountTree">
+        <MudTreeViewItem T="string" Value="@GraphValue(graph.File)" @bind-Expanded="_expanded[graph.File]">
             <BodyContent>
-                <div class="d-flex align-center flex-grow-1 gap-2 min-w-0">
-                    <div class="flex-grow-1 min-w-0">
-                        <MudText Typo="Typo.body2" Class="text-truncate">@graph.File</MudText>
-                        <MudText Typo="Typo.caption" Class="text-truncate d-block"
-                                 Color="@(graph.Error is null ? Color.Secondary : Color.Error)"
-                                 title="@(graph.Error ?? graph.Name)">
-                            @(graph.Error ?? graph.Name)
-                        </MudText>
+                <div class="graph-row">
+                    <div class="graph-text">
+                        <div class="graph-name" title="@(graph.Name ?? graph.File)">@(graph.Name ?? graph.File)</div>
+                        @if (graph.Error is null)
+                        {
+                            <div class="graph-meta">@graph.File · @graph.Units units</div>
+                        }
+                        else
+                        {
+                            <div class="graph-meta graph-error" title="@graph.Error">@graph.File · @graph.Error</div>
+                        }
                     </div>
                     @if (graph.Error is null)
                     {
                         <span @onclick:stopPropagation="true">
-                            <MudTooltip Text="Execute">
-                                <MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Color="Color.Success"
-                                               Size="Size.Small" Disabled="@_launching.Contains(graph.File)"
-                                               OnClick="() => ExecuteAsync(graph.File)"/>
-                            </MudTooltip>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.PlayArrow" Class="run-button"
+                                       Disabled="@_launching.Contains(graph.File)"
+                                       OnClick="() => ExecuteAsync(graph.File)">Run</MudButton>
                         </span>
                     }
                 </div>
             </BodyContent>
             <ChildContent>
-                @foreach (var run in _runs.GetValueOrDefault(graph.File, []))
+                @{ var runs = _runs.GetValueOrDefault(graph.File, []); }
+                @if (runs.Count == 0)
+                {
+                    <MudTreeViewItem T="string" Value="@($"empty:{graph.File}")" ReadOnly="true">
+                        <BodyContent>
+                            <span class="muted small">No runs yet</span>
+                        </BodyContent>
+                    </MudTreeViewItem>
+                }
+                @foreach (var run in runs)
                 {
                     <MudTreeViewItem T="string" Value="@RunValue(run.Id)">
                         <BodyContent>
-                            <div class="d-flex align-center flex-grow-1 gap-2">
-                                <MudText Typo="Typo.body2">#@run.Id</MudText>
-                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="flex-grow-1">
-                                    @run.StartedAt.ToLocalTime().ToString("g")
-                                </MudText>
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Text"
-                                         Color="@StatusStyle.Of(run.Status)">@run.Status</MudChip>
+                            <div class="run-row">
+                                <span class="dot @StatusStyle.Css(run.Status)" title="@run.Status"></span>
+                                <span class="mono run-id">#@run.Id</span>
+                                <span class="run-when" title="@StatusStyle.Absolute(run.StartedAt)">
+                                    @StatusStyle.Relative(run.StartedAt)
+                                </span>
+                                <span class="mono run-duration">@StatusStyle.Duration(run.StartedAt, run.FinishedAt)</span>
                             </div>
                         </BodyContent>
                     </MudTreeViewItem>
@@ -61,11 +73,14 @@
 
 @code {
     private const int RunsPerGraph = 20;
+    private static readonly TimeSpan ClockInterval = TimeSpan.FromSeconds(15);
 
     private IReadOnlyList<GraphEntry> _graphs = [];
     private Dictionary<string, List<Run>> _runs = [];
     private readonly Dictionary<string, bool> _expanded = [];
     private readonly HashSet<string> _launching = [];
+    private readonly CancellationTokenSource _cts = new();
+    private Task? _clock;
     private string? _selected;
 
     private static string GraphValue(string file) => $"graph:{file}";
@@ -76,7 +91,24 @@
         Launcher.RunsChanged += OnRunsChanged;
         Nav.LocationChanged += OnLocationChanged;
         _selected = SelectedFromUrl();
+        _clock = TickAsync(_cts.Token);
         await RefreshAsync();
+    }
+
+    // Keeps relative times and running durations current between run events.
+    private async Task TickAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(ClockInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task RefreshAsync()
@@ -149,9 +181,16 @@
         InvokeAsync(StateHasChanged);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         Launcher.RunsChanged -= OnRunsChanged;
         Nav.LocationChanged -= OnLocationChanged;
+        await _cts.CancelAsync();
+        if (_clock is not null)
+        {
+            await _clock;
+        }
+
+        _cts.Dispose();
     }
 }

@@ -1,0 +1,93 @@
+<div class="timeline">
+    <div class="tl-row tl-axis">
+        <span></span>
+        <div class="tl-track">
+            @foreach (var fraction in Ticks)
+            {
+                <span class="tl-tick" style="left:@Pct(fraction)">@StatusStyle.Format(_span * fraction)</span>
+            }
+        </div>
+        <span></span>
+    </div>
+    @foreach (var unit in Run.Units)
+    {
+        var selected = Selected.Contains(unit.UnitName);
+        <div class="tl-row tl-unit @(selected ? "selected" : "")" @onclick="() => OnToggle.InvokeAsync(unit.UnitName)"
+             title="@Describe(unit)">
+            <span class="tl-name unit-colored mono" style="@StatusStyle.UnitHue(unit.UnitName)">@unit.UnitName</span>
+            <div class="tl-track">
+                @foreach (var fraction in Ticks)
+                {
+                    <span class="tl-grid" style="left:@Pct(fraction)"></span>
+                }
+                @if (unit.StartedAt is { } started)
+                {
+                    var left = Fraction(started);
+                    var width = Math.Max(Fraction(unit.FinishedAt ?? _end) - left, MinBarWidth);
+                    <span class="tl-bar @StatusStyle.Css(unit.Status)" style="left:@Pct(left);width:@Pct(width)"></span>
+                }
+                else
+                {
+                    <span class="tl-bar tl-ghost @StatusStyle.Css(unit.Status)" style="left:0;width:100%"></span>
+                }
+            </div>
+            <span class="tl-result">
+                <MudIcon Icon="@StatusStyle.Icon(unit.Status)" Color="@StatusStyle.Of(unit.Status)" Size="Size.Small"
+                         Class="@(unit.Status == UnitRunStatus.Running ? "spin" : "")"/>
+                @if (unit.ExitCode is { } exitCode)
+                {
+                    <span class="exit-badge mono @(exitCode == 0 ? "" : "bad")">@exitCode</span>
+                }
+                else if (unit.Status == UnitRunStatus.Running)
+                {
+                    <span class="mono muted small">@StatusStyle.Duration(unit.StartedAt, null)</span>
+                }
+            </span>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly double[] Ticks = [0, 0.25, 0.5, 0.75, 1];
+    private const double MinBarWidth = 0.006;
+
+    [Parameter, EditorRequired] public required Run Run { get; set; }
+    [Parameter] public IReadOnlyCollection<string> Selected { get; set; } = [];
+    [Parameter] public EventCallback<string> OnToggle { get; set; }
+
+    private DateTimeOffset _end;
+    private TimeSpan _span;
+
+    protected override void OnParametersSet()
+    {
+        _end = Run.FinishedAt ?? DateTimeOffset.UtcNow;
+        var span = _end - Run.StartedAt;
+        _span = span < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : span;
+    }
+
+    private double Fraction(DateTimeOffset time) => Math.Clamp((time - Run.StartedAt) / _span, 0, 1);
+
+    private static string Pct(double fraction) =>
+        (fraction * 100).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string Describe(UnitRun unit)
+    {
+        var lines = new List<string> { $"{unit.UnitName} — {unit.Status}", unit.Image };
+        if (unit.StartedAt is { } started)
+        {
+            lines.Add($"started {StatusStyle.Absolute(started)} · {StatusStyle.Duration(started, unit.FinishedAt)}");
+        }
+
+        if (unit.ContainerId is { } id)
+        {
+            lines.Add($"container {id[..Math.Min(12, id.Length)]}");
+        }
+
+        if (unit.Error is { } error)
+        {
+            lines.Add(error);
+        }
+
+        return string.Join('\n', lines);
+    }
+}

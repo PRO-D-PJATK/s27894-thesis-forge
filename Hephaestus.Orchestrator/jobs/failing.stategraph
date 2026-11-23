@@ -1,0 +1,31 @@
+<stategraph name="Deliberately Failing Pipeline"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+            xsi:noNamespaceSchemaLocation="../stategraph.xsd">
+    <units>
+        <Run name="setup" image="alpine:3.22">
+            <variables script="echo 'Preparing workspace'; mkdir -p out; echo ok > out/setup"/>
+        </Run>
+        <Run name="unit-tests" image="alpine:3.22" dependsOn="setup">
+            <variables>
+                <script><![CDATA[
+for i in 1 2 3 4; do echo "test_case_$i ... PASSED"; sleep 0.5; done
+echo "test_case_5 ... FAILED" >&2
+echo "AssertionError: expected 42, got 41" >&2
+exit 3
+]]></script>
+            </variables>
+        </Run>
+        <Run name="lint" image="alpine:3.22" dependsOn="setup" timeout="5s">
+            <variables script="echo 'Linting (this hangs)'; sleep 60"/>
+        </Run>
+        <Run name="docs" image="alpine:3.22" dependsOn="setup">
+            <variables script="for p in index api guide; do echo &quot;rendered $p.html&quot;; sleep 1; done"/>
+        </Run>
+        <Run name="package" image="alpine:3.22" dependsOn="unit-tests, docs">
+            <variables script="echo 'never runs: unit-tests failed'"/>
+        </Run>
+        <Print name="publish" dependsOn="package, lint">
+            <variables message="never runs either"/>
+        </Print>
+    </units>
+</stategraph>

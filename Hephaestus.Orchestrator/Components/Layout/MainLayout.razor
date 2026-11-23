@@ -1,20 +1,56 @@
 @inherits LayoutComponentBase
+@implements IDisposable
+@inject RunLauncher Launcher
+@inject IJSRuntime JS
 
-<MudThemeProvider/>
+<MudThemeProvider Theme="HephaestusTheme.Theme" IsDarkMode="_dark"/>
 <MudPopoverProvider/>
 <MudDialogProvider/>
 <MudSnackbarProvider/>
 
-<MudLayout>
-    <MudAppBar Elevation="1" Dense="true">
-        <MudIcon Icon="@Icons.Material.Filled.Whatshot" Class="mr-2"/>
-        <MudText Typo="Typo.h6">Hephaestus</MudText>
-    </MudAppBar>
-    <MudDrawer Open="true" Fixed="true" ClipMode="DrawerClipMode.Always" Variant="DrawerVariant.Persistent"
-               Width="380px" Elevation="1">
-        <GraphTree/>
-    </MudDrawer>
-    <MudMainContent Class="pa-4">
-        @Body
-    </MudMainContent>
-</MudLayout>
+<div class="@(_dark ? "theme-dark" : "theme-light")">
+    <MudLayout>
+        <MudAppBar Elevation="0" Class="app-bar">
+            <MudIcon Icon="@Icons.Material.Filled.LocalFireDepartment" Class="brand-mark"/>
+            <span class="brand-word">HEPHAESTUS</span>
+            <MudSpacer/>
+            @if (Launcher.ActiveCount > 0)
+            {
+                <span class="running-pill"><span class="dot st-running"></span>@Launcher.ActiveCount running</span>
+            }
+            <MudTooltip Text="@(_dark ? "Light theme" : "Dark theme")">
+                <MudIconButton Icon="@(_dark ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)"
+                               Color="Color.Inherit" Size="Size.Small" OnClick="ToggleThemeAsync"/>
+            </MudTooltip>
+        </MudAppBar>
+        <MudDrawer Open="true" Fixed="true" ClipMode="DrawerClipMode.Always" Variant="DrawerVariant.Persistent"
+                   Width="340px" Elevation="0" Class="side-drawer">
+            <GraphTree/>
+        </MudDrawer>
+        <MudMainContent>
+            <div class="page">
+                @Body
+            </div>
+        </MudMainContent>
+    </MudLayout>
+</div>
+
+@code {
+    private bool _dark = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Launcher.RunsChanged += OnRunsChanged;
+        _dark = await JS.InvokeAsync<string?>("hephaestus.getTheme") != "light";
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        _dark = !_dark;
+        await JS.InvokeVoidAsync("hephaestus.setTheme", _dark ? "dark" : "light");
+    }
+
+    private void OnRunsChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Launcher.RunsChanged -= OnRunsChanged;
+}

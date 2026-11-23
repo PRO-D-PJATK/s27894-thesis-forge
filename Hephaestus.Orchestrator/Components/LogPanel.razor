@@ -1,0 +1,93 @@
+@inject IJSRuntime JS
+@{ _visible = Filter(); }
+
+<section class="panel log-panel">
+    <div class="log-toolbar">
+        <span class="eyebrow">Logs</span>
+        <MudChipSet T="string" SelectionMode="SelectionMode.MultiSelection" Size="Size.Small" Variant="Variant.Outlined"
+                    SelectedValues="Selected" SelectedValuesChanged="SelectedChanged" Class="unit-chips">
+            @foreach (var unit in Units)
+            {
+                <MudChip T="string" Value="unit" Class="unit-chip unit-colored" Style="@StatusStyle.UnitHue(unit)">
+                    @unit
+                </MudChip>
+            }
+        </MudChipSet>
+        <MudSpacer/>
+        <MudTextField T="string" @bind-Value="_search" Immediate="true" DebounceInterval="200" Placeholder="Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="log-search"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"/>
+        <MudSwitch T="bool" @bind-Value="_follow" Label="Follow" Color="Color.Primary" Size="Size.Small"/>
+    </div>
+    <div class="log-view" @ref="_view">
+        @if (Lines.Count == 0)
+        {
+            <div class="log-empty">Waiting for output…</div>
+        }
+        <Virtualize Items="_visible" Context="entry" ItemSize="19" OverscanCount="40">
+            <div class="log-line log-@entry.Line.Level.ToLowerInvariant() @(entry.Line.Stream == "stderr" ? "log-stderr" : "")">
+                <span class="log-no">@entry.Number</span>
+                <span class="log-time">@entry.Line.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff")</span>
+                <span class="log-unit unit-colored" style="@StatusStyle.UnitHue(entry.Line.Unit)">@entry.Line.Unit</span>
+                <span class="log-message">@entry.Line.Message@(entry.Line.Exception.Length > 0 ? "\n" + entry.Line.Exception : "")</span>
+            </div>
+        </Virtualize>
+    </div>
+    <div class="log-footer">
+        @if (_visible.Count == Lines.Count)
+        {
+            <span>@Lines.Count lines</span>
+        }
+        else
+        {
+            <span>@_visible.Count of @Lines.Count lines</span>
+        }
+    </div>
+</section>
+
+@code {
+    public readonly record struct Entry(int Number, LogLine Line);
+
+    [Parameter, EditorRequired] public required IReadOnlyList<LogLine> Lines { get; set; }
+    [Parameter] public IReadOnlyList<string> Units { get; set; } = [];
+    [Parameter] public IReadOnlyCollection<string> Selected { get; set; } = [];
+    [Parameter] public EventCallback<IReadOnlyCollection<string>> SelectedChanged { get; set; }
+
+    private ElementReference _view;
+    private List<Entry> _visible = [];
+    private string? _search;
+    private bool _follow = true;
+    private int _renderedCount;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var grew = Lines.Count != _renderedCount;
+        _renderedCount = Lines.Count;
+        if (grew && _follow)
+        {
+            await JS.InvokeVoidAsync("hephaestus.scrollToEnd", _view);
+        }
+    }
+
+    private List<Entry> Filter()
+    {
+        var visible = new List<Entry>(Lines.Count);
+        for (var i = 0; i < Lines.Count; i++)
+        {
+            var line = Lines[i];
+            if (Selected.Count > 0 && !Selected.Contains(line.Unit))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(_search) && !line.Message.Contains(_search, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            visible.Add(new Entry(i + 1, line));
+        }
+
+        return visible;
+    }
+}

@@ -19,6 +19,8 @@ public sealed class RunLauncher(
 
     public event Action? RunsChanged;
 
+    public int ActiveCount => _active.Count;
+
     public async Task<long> LaunchAsync(string graphFile)
     {
         var executor = new StateGraphExecutor(catalog.PathOf(graphFile), context, runtime);
