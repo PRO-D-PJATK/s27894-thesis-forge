@@ -11,10 +11,10 @@
 <div class="@(_dark ? "theme-dark" : "theme-light")">
     <MudLayout>
         <MudAppBar Elevation="0" Class="app-bar">
-            <MudIcon Icon="@Icons.Material.Filled.LocalFireDepartment" Class="brand-mark"/>
-            <span class="brand-word">HEPHAESTUS</span>
+            <img src="favicon.svg" alt="" class="brand-mark"/>
+            <span class="brand-word">FORGE</span>
             <MudButton Href="/failures" Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small"
-                       StartIcon="@Icons.Material.Outlined.BugReport" Class="ml-6">Failures</MudButton>
+                       StartIcon="@Icons.Material.Outlined.ReportProblem" Class="ml-6">Failures</MudButton>
             <MudSpacer/>
             @if (Launcher.ActiveCount > 0)
             {

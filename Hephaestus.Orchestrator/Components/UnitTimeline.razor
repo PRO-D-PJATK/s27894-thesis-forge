@@ -14,7 +14,7 @@
         var selected = Selected.Contains(unit.UnitName);
         <div class="tl-row tl-unit @(selected ? "selected" : "")" @onclick="() => OnToggle.InvokeAsync(unit.UnitName)"
              title="@Describe(unit)">
-            <span class="tl-name unit-colored mono" style="@StatusStyle.UnitHue(unit.UnitName)">@unit.UnitName</span>
+            <span class="tl-name unit-name mono">@unit.UnitName</span>
             <div class="tl-track">
                 @foreach (var fraction in Ticks)
                 {
@@ -72,10 +72,10 @@
 
     private static string Describe(UnitRun unit)
     {
-        var lines = new List<string> { $"{unit.UnitName} — {unit.Status}", unit.Image };
+        var lines = new List<string> { $"{unit.UnitName} - {unit.Status}", unit.Image };
         if (unit.StartedAt is { } started)
         {
-            lines.Add($"started {StatusStyle.Absolute(started)} · {StatusStyle.Duration(started, unit.FinishedAt)}");
+            lines.Add($"started {StatusStyle.Absolute(started)} - {StatusStyle.Duration(started, unit.FinishedAt)}");
         }
 
         if (unit.ContainerId is { } id)

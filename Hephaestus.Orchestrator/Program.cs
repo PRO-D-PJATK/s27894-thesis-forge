@@ -1,4 +1,6 @@
-﻿using Hephaestus.Core;
+﻿using System.ClientModel;
+using Hephaestus.Core;
+using Hephaestus.Orchestrator.Chat;
 using Hephaestus.Orchestrator.Components;
 using Hephaestus.Orchestrator.Configuration;
 using Hephaestus.Orchestrator.Containers;
@@ -13,6 +15,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
 using MudBlazor.Services;
+using OpenAI;
 using Qdrant.Client;
 
 if (args is ["--schema", var outPath])
@@ -75,6 +78,9 @@ web.Services
     .AddSingleton<FailureIndexer>()
     .AddHostedService(sp => sp.GetRequiredService<FailureIndexer>())
     .AddSingleton<GraphCatalog>()
+    .AddSingleton(options.Chat)
+    .AddSingleton<BuildTools>()
+    .AddSingleton<BuildChat>()
     .AddSingleton<RunLauncher>()
     .AddHostedService(sp => sp.GetRequiredService<RunLauncher>())
     .AddDbContextFactory<AppDbContext>(o => o.UseNpgsql(postgres))
@@ -82,6 +88,16 @@ web.Services
     .AddRazorComponents()
     .AddInteractiveServerComponents();
 web.Services.AddEmbeddingGenerator(new OnnxEmbeddingGenerator(modelDirectory)).UseLogging();
+web.Services.AddChatClient(new OpenAIClient(
+            new ApiKeyCredential(options.Chat.ApiKey),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri(options.Chat.Endpoint),
+            })
+        .GetChatClient(options.Chat.Model)
+        .AsIChatClient())
+    .UseFunctionInvocation()
+    .UseLogging();
 
 await using var app = web.Build();
 app.UseAntiforgery();

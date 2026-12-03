@@ -13,12 +13,13 @@ public class AppOptions
     [Required] public ExecutionConfig Execution { get; set; } = new();
     [Required] public RegistryConfig Registry { get; set; } = new();
     [Required] public FailuresConfig Failures { get; set; } = new();
+    [Required] public ChatConfig Chat { get; set; } = new();
 
     public void Validate()
     {
         foreach (var section in new object[]
                  {
-                     this, Logging, Logging.Clickhouse, Postgres, Execution, Registry, Failures, Failures.Qdrant
+                     this, Logging, Logging.Clickhouse, Postgres, Execution, Registry, Failures, Failures.Qdrant, Chat
                  })
         {
             Validator.ValidateObject(section, new ValidationContext(section), validateAllProperties: true);
@@ -71,4 +72,12 @@ public class QdrantConfig
     [Required] public string Host { get; set; } = "localhost";
     [Range(1, 65535)] public int Port { get; set; } = 6334;
     [Required] public string Collection { get; set; } = "failures";
+}
+
+public class ChatConfig
+{
+    [Required] public string Endpoint { get; set; } = "https://api.groq.com/openai/v1";
+    [Required] public string Model { get; set; } = "openai/gpt-oss-120b";
+    [Required] public string ApiKey { get; set; } = "";
+    [Range(1, 1000)] public int MaxLogLines { get; set; } = 50;
 }

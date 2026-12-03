@@ -24,66 +24,81 @@ else
 {
     var units = _run.Units;
     var succeeded = units.Count(u => u.Status == UnitRunStatus.Succeeded);
-    var failed = units.Count(u => u.Status == UnitRunStatus.Failed);
+    var failedUnits = units.Where(u => u.Status == UnitRunStatus.Failed).ToList();
+    var selectedUnit = _unitFilter.Count == 1 ? units.FirstOrDefault(u => u.UnitName == _unitFilter.First()) : null;
 
     <div class="crumbs mono">@_run.GraphFile <span class="crumb-sep">/</span> #@_run.Id</div>
     <div class="report-title">
         <h1>@_run.GraphName</h1>
+        <MudSpacer/>
+        <MudButton id="analyst-toggle" Variant="Variant.Outlined" Size="Size.Small"
+                   StartIcon="@Icons.Material.Outlined.Terminal"
+                   Class="@($"analyst-toggle {(_analystOpen ? "active" : "")}")"
+                   OnClick="() => _analystOpen = !_analystOpen">
+            Ask Analyst<kbd>Ctrl+I</kbd>
+        </MudButton>
+    </div>
+
+    <div class="meta-strip">
         <span class="status-pill @StatusStyle.Css(_run.Status)">
             <span class="dot @StatusStyle.Css(_run.Status)"></span>@_run.Status
         </span>
+        <span class="meta-item">
+            <span class="meta-label">Duration</span>
+            <span class="mono">@StatusStyle.Duration(_run.StartedAt, _run.FinishedAt)</span>
+        </span>
+        <span class="meta-item">
+            <span class="meta-label">Units</span>
+            <span class="mono">@succeeded/@units.Count passed</span>
+            @if (failedUnits.Count > 0)
+            {
+                <span class="mono status-text st-failed">@failedUnits.Count failed</span>
+            }
+        </span>
+        <span class="meta-item" title="@StatusStyle.Absolute(_run.StartedAt)">
+            <span class="meta-label">Started</span>
+            <span>@StatusStyle.Relative(_run.StartedAt)</span>
+        </span>
     </div>
 
-    <div class="stat-grid">
-        <div class="panel stat">
-            <span class="eyebrow">Status</span>
-            <span class="stat-value status-text @StatusStyle.Css(_run.Status)">@_run.Status</span>
-        </div>
-        <div class="panel stat">
-            <span class="eyebrow">Duration</span>
-            <span class="stat-value mono">@StatusStyle.Duration(_run.StartedAt, _run.FinishedAt)</span>
-        </div>
-        <div class="panel stat">
-            <span class="eyebrow">Units</span>
-            <span class="stat-value mono">
-                @succeeded<span class="muted"> / @units.Count</span>
-                @if (failed > 0)
-                {
-                    <span class="stat-note st-failed">@failed failed</span>
-                }
-            </span>
-        </div>
-        <div class="panel stat">
-            <span class="eyebrow">Started</span>
-            <span class="stat-value" title="@StatusStyle.Absolute(_run.StartedAt)">@StatusStyle.Relative(_run.StartedAt)</span>
-        </div>
-    </div>
-
-    @if (_run.Error is { } error)
-    {
-        <div class="banner banner-error"><pre>@error</pre></div>
-    }
-
-    @if (_failures.Count > 0)
+    @if (failedUnits.Count > 0 || _run.Error is not null)
     {
         <section class="panel">
             <div class="panel-header">
-                <span class="eyebrow">Failures</span>
+                <span class="eyebrow">Failure summary</span>
                 <a class="muted small" href="/failures">All failures</a>
             </div>
-            @foreach (var failure in _failures)
+            @foreach (var unit in failedUnits)
             {
+                var failure = _failures.FirstOrDefault(f => f.UnitRunId == unit.Id);
+                var detail = string.IsNullOrWhiteSpace(failure?.SignalText) ? unit.Error : failure.SignalText;
                 <div class="failure-row">
                     <div class="failure-head">
-                        <span class="mono unit-colored" style="@StatusStyle.UnitHue(failure.UnitName)">@failure.UnitName</span>
-                        <span class="muted small">@failure.Summary</span>
+                        <MudIcon Icon="@StatusStyle.Icon(unit.Status)" Color="Color.Error" Size="Size.Small"/>
+                        <span class="mono unit-name">@unit.UnitName</span>
+                        @if (unit.ExitCode is { } exitCode)
+                        {
+                            <span class="exit-badge mono bad">exit @exitCode</span>
+                        }
+                        <span class="muted small failure-text">@(failure?.Summary ?? unit.Error)</span>
                         <MudSpacer/>
-                        <FailureChip Occurrence="failure"/>
+                        @if (failure is not null)
+                        {
+                            <FailureChip Occurrence="failure"/>
+                        }
+                        <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Subject"
+                                   Class="jump-button" OnClick="() => JumpToLogsAsync(unit.UnitName)">Logs</MudButton>
                     </div>
-                    @if (!string.IsNullOrWhiteSpace(failure.SignalText))
+                    @if (!string.IsNullOrWhiteSpace(detail))
                     {
-                        <pre class="error-text failure-signal">@failure.SignalText</pre>
+                        <pre class="error-text failure-signal">@detail</pre>
                     }
+                </div>
+            }
+            @if (failedUnits.Count == 0 && _run.Error is { } runError)
+            {
+                <div class="failure-row">
+                    <pre class="error-text failure-signal">@runError</pre>
                 </div>
             }
         </section>
@@ -92,51 +107,55 @@ else
     <section class="panel">
         <div class="panel-header">
             <span class="eyebrow">Pipeline</span>
-            <span class="muted small">Click a unit to filter its logs</span>
+            <span class="muted small">Click a unit to inspect it and filter its logs</span>
         </div>
         <UnitTimeline Run="_run" Selected="_unitFilter" OnToggle="ToggleUnit"/>
+        @if (selectedUnit is not null)
+        {
+            <div class="unit-detail">
+                <span class="mono unit-name">@selectedUnit.UnitName</span>
+                <span class="status-text @StatusStyle.Css(selectedUnit.Status)">@selectedUnit.Status</span>
+                <span class="meta-item">
+                    <span class="meta-label">Image</span>
+                    <span class="mono">@selectedUnit.Image</span>
+                </span>
+                @if (selectedUnit.ExitCode is { } exit)
+                {
+                    <span class="meta-item">
+                        <span class="meta-label">Exit</span>
+                        <span class="mono">@exit</span>
+                    </span>
+                }
+                @if (selectedUnit.StartedAt is not null)
+                {
+                    <span class="meta-item">
+                        <span class="meta-label">Duration</span>
+                        <span class="mono">@StatusStyle.Duration(selectedUnit.StartedAt, selectedUnit.FinishedAt)</span>
+                    </span>
+                }
+                @if (selectedUnit.ContainerId is { } id)
+                {
+                    <span class="meta-item">
+                        <span class="meta-label">Container</span>
+                        <span class="mono" title="@id">@id[..Math.Min(12, id.Length)]</span>
+                        <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small"
+                                       Class="copy-button" OnClick="() => CopyAsync(id)"/>
+                    </span>
+                }
+                @if (selectedUnit.Error is { } unitError)
+                {
+                    <pre class="error-text unit-detail-error">@unitError</pre>
+                }
+            </div>
+        }
     </section>
 
-    <MudExpansionPanels Elevation="0" Class="details">
-        <MudExpansionPanel Text="Unit details">
-            <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="details-table">
-                <thead>
-                <tr>
-                    <th>Unit</th>
-                    <th>Image</th>
-                    <th>Status</th>
-                    <th>Exit</th>
-                    <th>Container</th>
-                    <th>Duration</th>
-                    <th>Error</th>
-                </tr>
-                </thead>
-                <tbody>
-                @foreach (var unit in units)
-                {
-                    <tr>
-                        <td class="mono unit-colored" style="@StatusStyle.UnitHue(unit.UnitName)">@unit.UnitName</td>
-                        <td class="mono small">@unit.Image</td>
-                        <td><span class="status-text @StatusStyle.Css(unit.Status)">@unit.Status</span></td>
-                        <td class="mono">@unit.ExitCode</td>
-                        <td class="mono small">
-                            @if (unit.ContainerId is { } id)
-                            {
-                                <span title="@id">@id[..Math.Min(12, id.Length)]</span>
-                                <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small"
-                                               Class="copy-button" OnClick="() => CopyAsync(id)"/>
-                            }
-                        </td>
-                        <td class="mono">@StatusStyle.Duration(unit.StartedAt, unit.FinishedAt)</td>
-                        <td class="error-text">@unit.Error</td>
-                    </tr>
-                }
-                </tbody>
-            </MudSimpleTable>
-        </MudExpansionPanel>
-    </MudExpansionPanels>
+    <div class="log-anchor" @ref="_logs">
+        <LogPanel Lines="_tail.Lines" Units="_unitNames" @bind-Selected="_unitFilter"/>
+    </div>
 
-    <LogPanel Lines="_tail.Lines" Units="_unitNames" @bind-Selected="_unitFilter"/>
+    <RunChat RunId="RunId" Status="_run.Status" FailedUnits="failedUnits.Select(u => u.UnitName).ToList()"
+             Open="_analystOpen" OnClose="() => _analystOpen = false"/>
 }
 
 @code {
@@ -155,6 +174,8 @@ else
     private string? _loadError;
     private IReadOnlyCollection<string> _unitFilter = [];
     private Task? _polling;
+    private ElementReference _logs;
+    private bool _analystOpen;
 
     private bool Settled => _notFound || _run?.FinishedAt is { } finished
         && DateTimeOffset.UtcNow - finished > LogSettleTime
@@ -227,6 +248,12 @@ else
         }
 
         _unitFilter = filter;
+    }
+
+    private async Task JumpToLogsAsync(string unit)
+    {
+        _unitFilter = [unit];
+        await JS.InvokeVoidAsync("hephaestus.scrollIntoView", _logs);
     }
 
     private async Task CopyAsync(string text)

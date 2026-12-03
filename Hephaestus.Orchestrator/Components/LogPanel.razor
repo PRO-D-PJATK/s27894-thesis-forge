@@ -4,15 +4,21 @@
 <section class="panel log-panel">
     <div class="log-toolbar">
         <span class="eyebrow">Logs</span>
-        <MudChipSet T="string" SelectionMode="SelectionMode.MultiSelection" Size="Size.Small" Variant="Variant.Outlined"
-                    SelectedValues="Selected" SelectedValuesChanged="SelectedChanged" Class="unit-chips">
-            @foreach (var unit in Units)
-            {
-                <MudChip T="string" Value="unit" Class="unit-chip unit-colored" Style="@StatusStyle.UnitHue(unit)">
-                    @unit
-                </MudChip>
-            }
-        </MudChipSet>
+        <div class="unit-chips">
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                     Class="@($"unit-chip {(Selected.Count == 0 ? "active" : "")}")" OnClick="ShowAllAsync">
+                All<span class="chip-count">@Lines.Count</span>
+            </MudChip>
+            <MudChipSet T="string" SelectionMode="SelectionMode.MultiSelection" Size="Size.Small" Variant="Variant.Outlined"
+                        SelectedValues="Selected" SelectedValuesChanged="SelectedChanged">
+                @foreach (var unit in Units)
+                {
+                    <MudChip T="string" Value="unit" Class="unit-chip">
+                        @unit<span class="chip-count">@_counts.GetValueOrDefault(unit)</span>
+                    </MudChip>
+                }
+            </MudChipSet>
+        </div>
         <MudSpacer/>
         <MudTextField T="string" @bind-Value="_search" Immediate="true" DebounceInterval="200" Placeholder="Search"
                       Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="log-search"
@@ -22,13 +28,13 @@
     <div class="log-view" @ref="_view">
         @if (Lines.Count == 0)
         {
-            <div class="log-empty">Waiting for output…</div>
+            <div class="log-empty">Waiting for output...</div>
         }
         <Virtualize Items="_visible" Context="entry" ItemSize="19" OverscanCount="40">
             <div class="log-line log-@entry.Line.Level.ToLowerInvariant() @(entry.Line.Stream == "stderr" ? "log-stderr" : "")">
                 <span class="log-no">@entry.Number</span>
                 <span class="log-time">@entry.Line.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff")</span>
-                <span class="log-unit unit-colored" style="@StatusStyle.UnitHue(entry.Line.Unit)">@entry.Line.Unit</span>
+                <span class="log-unit">@entry.Line.Unit</span>
                 <span class="log-message">@entry.Line.Message@(entry.Line.Exception.Length > 0 ? "\n" + entry.Line.Exception : "")</span>
             </div>
         </Virtualize>
@@ -53,6 +59,7 @@
     [Parameter] public IReadOnlyCollection<string> Selected { get; set; } = [];
     [Parameter] public EventCallback<IReadOnlyCollection<string>> SelectedChanged { get; set; }
 
+    private readonly Dictionary<string, int> _counts = [];
     private ElementReference _view;
     private List<Entry> _visible = [];
     private string? _search;
@@ -72,9 +79,11 @@
     private List<Entry> Filter()
     {
         var visible = new List<Entry>(Lines.Count);
+        _counts.Clear();
         for (var i = 0; i < Lines.Count; i++)
         {
             var line = Lines[i];
+            _counts[line.Unit] = _counts.GetValueOrDefault(line.Unit) + 1;
             if (Selected.Count > 0 && !Selected.Contains(line.Unit))
             {
                 continue;
@@ -90,4 +99,6 @@
 
         return visible;
     }
+
+    private Task ShowAllAsync() => SelectedChanged.InvokeAsync([]);
 }

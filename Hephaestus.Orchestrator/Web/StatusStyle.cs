@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hephaestus.Orchestrator.Persistence;
 using MudBlazor;
 
@@ -41,31 +42,15 @@ public static class StatusStyle
         _ => Icons.Material.Outlined.Schedule
     };
 
-    // Stable per-name hue so a unit keeps its colour across the timeline, log tags and reloads.
-    // Lightness is left to app.css because it differs between the dark terminal and the light theme.
-    public static string UnitHue(string unit)
-    {
-        if (string.IsNullOrEmpty(unit))
-        {
-            return "";
-        }
-
-        var hash = 2166136261u;
-        foreach (var c in unit)
-        {
-            hash = (hash ^ c) * 16777619u;
-        }
-
-        return $"--hue:{hash % 360};--sat:70%";
-    }
-
     public static string Duration(DateTimeOffset? start, DateTimeOffset? end) =>
         start is null ? "" : Format((end ?? DateTimeOffset.UtcNow) - start.Value);
 
     public static string Format(TimeSpan span) =>
         span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss")
         : span.TotalMinutes >= 1 ? span.ToString(@"m\:ss")
-        : $"{span.TotalSeconds:0.0}s";
+        : span.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "s";
+
+    public static string Decimal(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
     public static string Relative(DateTimeOffset time)
     {
@@ -74,7 +59,7 @@ public static class StatusStyle
             : ago.TotalMinutes < 60 ? $"{(int)ago.TotalMinutes}m ago"
             : ago.TotalHours < 24 ? $"{(int)ago.TotalHours}h ago"
             : ago.TotalDays < 30 ? $"{(int)ago.TotalDays}d ago"
-            : time.ToLocalTime().ToString("d");
+            : time.ToLocalTime().ToString("yyyy-MM-dd");
     }
 
     public static string Absolute(DateTimeOffset time) => time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");

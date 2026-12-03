@@ -23,17 +23,17 @@
                         <div class="graph-name" title="@(graph.Name ?? graph.File)">@(graph.Name ?? graph.File)</div>
                         @if (graph.Error is null)
                         {
-                            <div class="graph-meta">@graph.File · @graph.Units units</div>
+                            <div class="graph-meta">@graph.File - @graph.Units units</div>
                         }
                         else
                         {
-                            <div class="graph-meta graph-error" title="@graph.Error">@graph.File · @graph.Error</div>
+                            <div class="graph-meta graph-error" title="@graph.Error">@graph.File - @graph.Error</div>
                         }
                     </div>
                     @if (graph.Error is null)
                     {
                         <span @onclick:stopPropagation="true">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                            <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small"
                                        StartIcon="@Icons.Material.Filled.PlayArrow" Class="run-button"
                                        Disabled="@_launching.Contains(graph.File)"
                                        OnClick="() => ExecuteAsync(graph.File)">Run</MudButton>

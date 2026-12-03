@@ -1,7 +1,7 @@
 @page "/failures/{ClusterId:long}"
 @inject IDbContextFactory<AppDbContext> DbFactory
 
-<PageTitle>Failure #@ClusterId · Hephaestus</PageTitle>
+<PageTitle>Failure #@ClusterId - Forge</PageTitle>
 
 @if (_loading)
 {
@@ -59,9 +59,9 @@ else
                 <tr class="clickable" @onclick="() => Toggle(occurrence.Id)">
                     <td class="mono"><a href="/runs/@occurrence.RunId" @onclick:stopPropagation="true">#@occurrence.RunId</a></td>
                     <td class="small">@occurrence.GraphName</td>
-                    <td class="mono unit-colored" style="@StatusStyle.UnitHue(occurrence.UnitName)">@occurrence.UnitName</td>
+                    <td class="mono unit-name">@occurrence.UnitName</td>
                     <td class="small">@occurrence.Summary</td>
-                    <td class="mono small">@(occurrence.Similarity is { } s ? s.ToString("0.00") : "first")</td>
+                    <td class="mono small">@(occurrence.Similarity is { } s ? StatusStyle.Decimal(s) : "first")</td>
                     <td class="small" title="@StatusStyle.Absolute(occurrence.CreatedAt)">@StatusStyle.Relative(occurrence.CreatedAt)</td>
                 </tr>
                 @if (_expanded.Contains(occurrence.Id))
