@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <base href="/"/>
+    <title>Forge</title>
+    <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]"/>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+    <link href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" rel="stylesheet"/>
+    <link href="@Assets["app.css"]" rel="stylesheet"/>
+    <HeadOutlet @rendermode="RenderMode"/>
+</head>
+<body>
+<Routes @rendermode="RenderMode"/>
+<script src="_framework/blazor.web.js"></script>
+<script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
+<script>
+    window.forge = {
+        scrollToEnd: el => { if (el) el.scrollTop = el.scrollHeight; },
+        scrollIntoView: el => el?.scrollIntoView({ behavior: "smooth", block: "start" }),
+        getTheme: () => { try { return localStorage.getItem("forge.theme"); } catch { return null; } },
+        setTheme: value => { try { localStorage.setItem("forge.theme", value); } catch { } },
+        copy: text => navigator.clipboard?.writeText(text)
+    };
+    document.addEventListener("keydown", e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
+            const toggle = document.getElementById("analyst-toggle");
+            if (toggle) {
+                e.preventDefault();
+                toggle.click();
+            }
+        }
+    });
+</script>
+</body>
+</html>
+
+@code {
+    private static readonly IComponentRenderMode RenderMode = new InteractiveServerRenderMode(prerender: false);
+}
